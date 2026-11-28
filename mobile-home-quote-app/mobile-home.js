@@ -25,9 +25,9 @@
   const STYLE_ART_ON = true;
   const GROUND = '<path d="M4 40H92" stroke="#8696ab" stroke-width="1.6"/>';
   const STYLE_ART = {
-    single_wide: '<path d="M34 20h28v18H34z"/><path d="M31 20.500L48 11l17 9.500"/><path d="M45 27h6v11h-6zM37.500 24h4.500v5h-4.500zM54 24h4.500v5H54z"/>',
-    double_wide: '<path d="M22 20h52v18H22z"/><path d="M19 20.500L48 9l29 11.500"/><path d="M48 9v29" stroke-dasharray="3 3"/><path d="M53 27h6v11h-6zM28 25h8v6h-8zM63 25h7v6h-7zM39 25h5v6h-5z"/>',
-    multi_section: '<path d="M10 20h76v18H10z"/><path d="M7 20.500L48 7l41 13.500"/><path d="M35 11.500V38M61 11.500V38" stroke-dasharray="3 3"/><path d="M45 27h6v11h-6zM16 25h8v6h-8zM72 25h8v6h-8zM26 25h5v6h-5zM65 25h-1"/>'
+    single_wide: '<path d="M31 20.500L48 11l17 9.500z" fill="#f5b921" stroke="none"/><path d="M34 20h28v18H34z"/><path d="M31 20.500L48 11l17 9.500"/><path d="M45 27h6v11h-6zM37.500 24h4.500v5h-4.500zM54 24h4.500v5H54z"/>',
+    double_wide: '<path d="M19 20.500L48 9l29 11.500z" fill="#f5b921" stroke="none"/><path d="M22 20h52v18H22z"/><path d="M19 20.500L48 9l29 11.500"/><path d="M48 9v29" stroke-dasharray="3 3"/><path d="M53 27h6v11h-6zM28 25h8v6h-8zM63 25h7v6h-7zM39 25h5v6h-5z"/>',
+    multi_section: '<path d="M7 20.500L48 7l41 13.500z" fill="#f5b921" stroke="none"/><path d="M10 20h76v18H10z"/><path d="M7 20.500L48 7l41 13.500"/><path d="M35 11.500V38M61 11.500V38" stroke-dasharray="3 3"/><path d="M45 27h6v11h-6zM16 25h8v6h-8zM72 25h8v6h-8zM26 25h5v6h-5zM65 25h-1"/>'
   };
   const STYLE_HINT = { single_wide: 'One section, about 14 to 18 feet wide', double_wide: 'Two sections joined, about 24 to 32 feet wide', multi_section: 'Three or more sections' };
   const styleTile = ([v, t], current) => v === 'not_sure'   // no drawing: a slim full-width row

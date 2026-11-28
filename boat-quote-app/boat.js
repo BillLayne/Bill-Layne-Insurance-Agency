@@ -124,12 +124,12 @@
   const TYPE_ART_ON = true;
   const WATER = '<path d="M2 44q5-3 10 0t10 0 10 0 10 0 10 0 10 0 10 0 10 0 10 0" stroke="#8696ab" stroke-width="1.6"/>';
   const TYPE_ART = {
-    'Pontoon / deck boat': '<path d="M9 36a3.5 3.5 0 0 1 3.5-3.5H80l9 3.5-9 3.5H12.5A3.5 3.5 0 0 1 9 36z"/><path d="M14 32.500V23h60v9.500M26 23v9.500M38 23v9.500M50 23v9.500M62 23v9.500"/><path d="M24 23V11M56 23V11M18 11.500q22-7 44 0"/><path d="M9 30H5v9"/>',
-    'Fishing / bass boat': '<path d="M7 31h67l18-4-10 11H13z"/><path d="M7 31v-8H3v11l1.500 7"/><path d="M30 31v-6m-3.500 0h7v-4h-7zM66 31v-5m-3.500 0h7v-4h-7z"/><path d="M43 31v-5l6-3v8"/><path d="M86 28l4-9"/>',
-    'Runabout / bowrider': '<path d="M9 28h53q18 0 30-4l-8 14H15q-6 0-6-10z"/><path d="M52 28l-7-10h3l11 10"/><path d="M15 28v-5h10v5M30 28v-4h8v4"/><path d="M66 27q11-5 22-2.500"/><path d="M10 35l-5 7"/>',
-    'Cruiser / cabin boat': '<path d="M6 27h64q16 0 23-4l-7 15H12z"/><path d="M20 27V16h30l11 11"/><path d="M25 16v-6h16l5 6"/><path d="M26 19.500h8v4h-8zM38 19.500h8v4h-8z"/><circle cx="66" cy="32" r="1.6"/><circle cx="74" cy="31.500" r="1.6"/><circle cx="58" cy="32.500" r="1.6"/>',
-    'Sailboat': '<path d="M14 32h68l-8 7H22z"/><path d="M48 32V4"/><path d="M45.500 7v22h-25z"/><path d="M51 10v19h23z"/><path d="M44 39l2 5h6l2-5"/>',
-    'Personal watercraft / Jet Ski': '<path d="M10 34q20-4 46-4l28-4q6 0 4 4L78 38H18q-8 0-8-4z"/><path d="M24 30q2-6 16-6h10l4 6"/><path d="M56 30l8-8 20 4"/><path d="M57 29l4-10m-3 0h8"/>',
+    'Pontoon / deck boat': '<path d="M9 36a3.5 3.5 0 0 1 3.5-3.5H80l9 3.5-9 3.5H12.5A3.5 3.5 0 0 1 9 36z" fill="#f5b921" stroke="none"/><path d="M9 36a3.5 3.5 0 0 1 3.5-3.5H80l9 3.5-9 3.5H12.5A3.5 3.5 0 0 1 9 36z"/><path d="M14 32.500V23h60v9.500M26 23v9.500M38 23v9.500M50 23v9.500M62 23v9.500"/><path d="M24 23V11M56 23V11M18 11.500q22-7 44 0"/><path d="M9 30H5v9"/>',
+    'Fishing / bass boat': '<path d="M7 31h67l18-4-10 11H13z" fill="#f5b921" stroke="none"/><path d="M7 31h67l18-4-10 11H13z"/><path d="M7 31v-8H3v11l1.500 7"/><path d="M30 31v-6m-3.500 0h7v-4h-7zM66 31v-5m-3.500 0h7v-4h-7z"/><path d="M43 31v-5l6-3v8"/><path d="M86 28l4-9"/>',
+    'Runabout / bowrider': '<path d="M9 28h53q18 0 30-4l-8 14H15q-6 0-6-10z" fill="#f5b921" stroke="none"/><path d="M9 28h53q18 0 30-4l-8 14H15q-6 0-6-10z"/><path d="M52 28l-7-10h3l11 10"/><path d="M15 28v-5h10v5M30 28v-4h8v4"/><path d="M66 27q11-5 22-2.500"/><path d="M10 35l-5 7"/>',
+    'Cruiser / cabin boat': '<path d="M6 27h64q16 0 23-4l-7 15H12z" fill="#f5b921" stroke="none"/><path d="M6 27h64q16 0 23-4l-7 15H12z"/><path d="M20 27V16h30l11 11"/><path d="M25 16v-6h16l5 6"/><path d="M26 19.500h8v4h-8zM38 19.500h8v4h-8z"/><circle cx="66" cy="32" r="1.6"/><circle cx="74" cy="31.500" r="1.6"/><circle cx="58" cy="32.500" r="1.6"/>',
+    'Sailboat': '<path d="M14 32h68l-8 7H22z" fill="#f5b921" stroke="none"/><path d="M14 32h68l-8 7H22z"/><path d="M48 32V4"/><path d="M45.500 7v22h-25z"/><path d="M51 10v19h23z"/><path d="M44 39l2 5h6l2-5"/>',
+    'Personal watercraft / Jet Ski': '<path d="M10 34q20-4 46-4l28-4q6 0 4 4L78 38H18q-8 0-8-4z" fill="#f5b921" stroke="none"/><path d="M10 34q20-4 46-4l28-4q6 0 4 4L78 38H18q-8 0-8-4z"/><path d="M24 30q2-6 16-6h10l4 6"/><path d="M56 30l8-8 20 4"/><path d="M57 29l4-10m-3 0h8"/>',
     'Other': '<path d="M14 28h68l-8 10H22z"/><text x="48" y="21" text-anchor="middle" font-size="20" font-weight="800" fill="currentColor" stroke="none" font-family="inherit">?</text>'
   };
   const TYPE_HINT = { 'Fishing / bass boat': 'Low deck with fishing seats', 'Runabout / bowrider': 'Open boat for skiing and cruising', 'Cruiser / cabin boat': 'Has a cabin you can sleep in', 'Pontoon / deck boat': 'Flat deck on floats' };
@@ -143,10 +143,10 @@
   const MOTOR_V2 = true;
   const HULL_BACK = '<path d="M94 19H34l-5 17h65"/>';   // the back end of a boat, stern on the left
   const ENGINE_ART = {
-    'Outboard': HULL_BACK + '<rect x="15" y="8" width="15" height="12" rx="3"/><path d="M24 20v20M19 40h10M24 40v4M30 19h4"/>',
-    'Inboard': HULL_BACK + '<rect x="58" y="23" width="15" height="9" rx="2"/><path d="M58 30L40 41M37 37l5 8M33 36v9"/>',
-    'Stern drive / I-O': HULL_BACK + '<rect x="37" y="23" width="15" height="9" rx="2"/><path d="M37 28h-7M30 26h-7v15M17 41h10M23 41v3"/>',
-    'Jet drive': HULL_BACK + '<path d="M30 27h-7v6h7M48 36q5 4 11 0"/><path d="M20 30H9M20 26l-9-4M20 34l-9 4" stroke="#8696ab"/>',
+    'Outboard': HULL_BACK + '<path d="M18 8h9a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3z" fill="#f5b921" stroke="none"/><rect x="15" y="8" width="15" height="12" rx="3"/><path d="M24 20v20M19 40h10M24 40v4M30 19h4"/>',
+    'Inboard': HULL_BACK + '<path d="M60 23h11a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H60a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z" fill="#f5b921" stroke="none"/><rect x="58" y="23" width="15" height="9" rx="2"/><path d="M58 30L40 41M37 37l5 8M33 36v9"/>',
+    'Stern drive / I-O': HULL_BACK + '<path d="M39 23h11a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H39a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z" fill="#f5b921" stroke="none"/><rect x="37" y="23" width="15" height="9" rx="2"/><path d="M37 28h-7M30 26h-7v15M17 41h10M23 41v3"/>',
+    'Jet drive': HULL_BACK + '<path d="M30 27h-7v6h7z" fill="#f5b921" stroke="none"/><path d="M30 27h-7v6h7M48 36q5 4 11 0"/><path d="M20 30H9M20 26l-9-4M20 34l-9 4" stroke="#8696ab"/>',
     'Sail with auxiliary motor': TYPE_ART['Sailboat'] + '<path d="M9 25h6v5H9zM12 30v10M9 40h6"/>',
     'Sail only / no motor': TYPE_ART['Sailboat'],
     'Other': '<path d="M14 28h68l-8 10H22z"/><text x="48" y="21" text-anchor="middle" font-size="20" font-weight="800" fill="currentColor" stroke="none" font-family="inherit">?</text>'

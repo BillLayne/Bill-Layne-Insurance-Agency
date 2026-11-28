@@ -43,13 +43,13 @@
   const LL_RENTAL = ['Long-term rental', 'Short-term or vacation rental', 'Vacant or being renovated', 'Something else'];
   // Simple front-view drawings on the landlord building tiles (test page; same style as the mobile home drawings).
   const LL_ART = {
-    single_family: '<path d="M32 22h32v16H32z"/><path d="M28 22.500L48 10l20 12.500"/><path d="M58 16.500V11h4v8"/><path d="M45 28h6v10h-6zM36 26h5v5h-5zM55 26h5v5h-5z"/>',
-    condo: '<path d="M18 20v18h60V20"/><path d="M16 21.500L28 12l10 8 10-8 10 8 10-8 12 9.500"/><path d="M38 20v18M58 20v18"/><path d="M25.500 30h5v8h-5zM45.500 30h5v8h-5zM65.500 30h5v8h-5zM25.500 22.500h5v4h-5zM45.500 22.500h5v4h-5zM65.500 22.500h5v4h-5z"/>',
-    duplex: '<path d="M20 22h56v16H20z"/><path d="M17 22.500L48 10l31 12.500"/><path d="M48 10v28" stroke-dasharray="3 3"/><path d="M38.500 28h5.500v10h-5.500zM52 28h5.500v10H52zM26 26h7v5h-7zM63 26h7v5h-7z"/>',
-    mobile_home: '<path d="M12 22h72v14H12z"/><path d="M10 22l6-5h64l6 5"/><path d="M42 26h6v10h-6zM19 26h9v5h-9zM32 26h6v5h-6zM54 26h9v5h-9zM68 26h9v5h-9z"/><path d="M20 36v4M76 36v4M40 38h10"/>'
+    single_family: '<path d="M28 22.500L48 10l20 12.500z" fill="#f5b921" stroke="none"/><path d="M32 22h32v16H32z"/><path d="M28 22.500L48 10l20 12.500"/><path d="M58 16.500V11h4v8"/><path d="M45 28h6v10h-6zM36 26h5v5h-5zM55 26h5v5h-5z"/>',
+    condo: '<path d="M16 21.500L28 12l10 8 10-8 10 8 10-8 12 9.500z" fill="#f5b921" stroke="none"/><path d="M18 20v18h60V20"/><path d="M16 21.500L28 12l10 8 10-8 10 8 10-8 12 9.500"/><path d="M38 20v18M58 20v18"/><path d="M25.500 30h5v8h-5zM45.500 30h5v8h-5zM65.500 30h5v8h-5zM25.500 22.500h5v4h-5zM45.500 22.500h5v4h-5zM65.500 22.500h5v4h-5z"/>',
+    duplex: '<path d="M17 22.500L48 10l31 12.500z" fill="#f5b921" stroke="none"/><path d="M20 22h56v16H20z"/><path d="M17 22.500L48 10l31 12.500"/><path d="M48 10v28" stroke-dasharray="3 3"/><path d="M38.500 28h5.500v10h-5.500zM52 28h5.500v10H52zM26 26h7v5h-7zM63 26h7v5h-7z"/>',
+    mobile_home: '<path d="M10 22l6-5h64l6 5z" fill="#f5b921" stroke="none"/><path d="M12 22h72v14H12z"/><path d="M10 22l6-5h64l6 5"/><path d="M42 26h6v10h-6zM19 26h9v5h-9zM32 26h6v5h-6zM54 26h9v5h-9zM68 26h9v5h-9z"/><path d="M20 36v4M76 36v4M40 38h10"/>'
   };
   // Kind-of-rental drawings: a house with a key (long-term), a suitcase (vacation rental), a ladder (vacant or being renovated).
-  const LL_HOUSE = '<path d="M18 24h24v14H18z"/><path d="M15 24.500L30 14l15 10.500"/><path d="M27 30h6v8h-6z"/>';
+  const LL_HOUSE = '<path d="M15 24.500L30 14l15 10.500z" fill="#f5b921" stroke="none"/><path d="M18 24h24v14H18z"/><path d="M15 24.500L30 14l15 10.500"/><path d="M27 30h6v8h-6z"/>';
   const LL_USE_ART = {
     'Long-term rental': LL_HOUSE + '<circle cx="60" cy="27" r="5.500"/><path d="M65.500 27H82M76 27v4.500M80 27v3.500"/>',
     'Short-term or vacation rental': LL_HOUSE + '<rect x="55" y="23" width="24" height="15" rx="2.500"/><path d="M62 23v-4h10v4M61 23v15M73 23v15"/>',
@@ -96,7 +96,7 @@
     ['tile', 'Tile'], ['wood_shake', 'Wood shake'], ['flat', 'Flat'], ['unknown', 'Not sure']];
   // Drawings for the roof and outside-wall tiles (test pages only until Bill approves): a roof slope or a wall swatch with the material's pattern.
   const SURFACE_ART_ON = true;   // live since 2026-11-20 (approved by Bill)
-  const ROOF_SLOPE = '<path d="M20 34L32 12h32l12 22z"/><path d="M26 34v6M70 34v6" stroke="#8696ab" stroke-width="1.6"/>';
+  const ROOF_SLOPE = '<path d="M20 34L32 12h32l12 22z" fill="#f5b921" stroke="none"/><path d="M20 34L32 12h32l12 22z"/><path d="M26 34v6M70 34v6" stroke="#8696ab" stroke-width="1.6"/>';
   const THIN = ' stroke-width="1.400"';
   const ROOF_ART = {
     asphalt_shingle: ROOF_SLOPE + `<path${THIN} d="M28 19.300h40M24 26.700h48M40 12v7.300M48 12v7.300M56 12v7.300M36 19.300v7.400M44 19.300v7.400M52 19.300v7.400M60 19.300v7.400M32 26.700V34M40 26.700V34M48 26.700V34M56 26.700V34M64 26.700V34"/>`,
@@ -104,9 +104,9 @@
     metal: ROOF_SLOPE + `<path${THIN} d="M37.300 12L29.300 34M42.700 12L38.700 34M48 12v22M53.300 12l4 22M58.700 12l8 22"/>`,
     tile: ROOF_SLOPE + `<path${THIN} d="M28 19.300q2.500 3.400 5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0M24 26.700q3 3.400 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M33 13q2.500 3 5 0t5 0t5 0t5 0t5 0t5 0"/>`,
     wood_shake: ROOF_SLOPE + `<path${THIN} d="M28 19h8v1.600h7V19h9v1.600h8V19h8M24 26.500h7v1.600h9v-1.600h8v1.600h10v-1.600h8v1.600h6M39 12v7M50 12v8M58 12v7M33 20v6.500M45 20.500v7M55 19v8.500M64 20v6.500M30 28v6M41 27v7M52 28v6M61 27v7M68 28v6"/>`,
-    flat: '<path d="M24 21h48v17H24z"/><path d="M21 16h54v5H21z"/><path d="M44 28h7v10h-7zM30 26h8v6h-8zM58 26h8v6h-8z"/><path d="M4 40H92" stroke="#8696ab" stroke-width="1.6"/>'
+    flat: '<path d="M21 16h54v5H21z" fill="#f5b921" stroke="none"/><path d="M24 21h48v17H24z"/><path d="M21 16h54v5H21z"/><path d="M44 28h7v10h-7zM30 26h8v6h-8zM58 26h8v6h-8z"/><path d="M4 40H92" stroke="#8696ab" stroke-width="1.6"/>'
   };
-  const WALL = '<rect x="24" y="8" width="48" height="30" rx="3"/>';
+  const WALL = '<rect x="24" y="8" width="48" height="30" rx="3" fill="#f5b921" stroke="none"/><rect x="24" y="8" width="48" height="30" rx="3"/>';
   const WALL_ART = {
     frame: WALL + `<path${THIN} d="M24 18h48M24 28h48M44 13h14M30 23h13M54 33h11"/><circle${THIN} cx="35" cy="13" r="1.600"/><circle${THIN} cx="58" cy="23" r="1.600"/><circle${THIN} cx="41" cy="33" r="1.600"/>`,
     brick: WALL + `<path${THIN} d="M24 14h48M24 20h48M24 26h48M24 32h48M36 8v6M48 8v6M60 8v6M30 14v6M42 14v6M54 14v6M66 14v6M36 20v6M48 20v6M60 20v6M30 26v6M42 26v6M54 26v6M66 26v6M36 32v6M48 32v6M60 32v6"/>`,
