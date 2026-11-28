@@ -20,7 +20,7 @@
   const ctaSource = LL ? (LIVE ? (srcParam || 'landlord_quote') : 'landlord_v2_test') : (LIVE ? (srcParam || 'direct') : 'home_v2_test');
   const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-  const ICON_BASE = 'https://img.billlayneinsurance.com/i/2026/11/quote-icon-';
+  const ICON_BASE = '/quote-shared/icons/quote-icon-';
   const ICONS = {
     homeYes: 'home-yes-45j7s3', homeNo: 'home-no-dsrf2a', yes: 'insured-yes-8pg2wf', no: 'insured-no-mk4ws4',
     alert: 'incidents-yes-5fcxmr', ok: 'incidents-no-5atrce', upload: 'decpage-upload-jskmdu', skip: 'decpage-skip-fw8c24',

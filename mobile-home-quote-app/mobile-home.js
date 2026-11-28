@@ -14,7 +14,7 @@
   const srcParam = /^[a-z0-9_-]{1,80}$/i.test(params.get('src') || '') ? params.get('src') : '';
   const ctaSource = LIVE ? (srcParam || 'mobile_home_quote') : 'mobile_home_v2_test';
 
-  const ICON_BASE = 'https://img.billlayneinsurance.com/i/2026/11/quote-icon-';
+  const ICON_BASE = '/quote-shared/icons/quote-icon-';
   const ICONS = { homeYes: 'home-yes-45j7s3', yes: 'insured-yes-8pg2wf', no: 'insured-no-mk4ws4', advise: 'coverage-not-sure-jmye8d', confirm: 'confirm-dbnygk', full: 'coverage-full-g66cfp' };
   const icon = n => `<img src="${ICON_BASE}${ICONS[n]}.svg" alt="" class="v2-tile-icon" width="48" height="48" onerror="this.remove()">`;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -4,7 +4,7 @@
    after the quote itself is confirmed. */
 window.BLIUpload = (function () {
   'use strict';
-  const ICON = 'https://img.billlayneinsurance.com/i/2026/11/quote-icon-';
+  const ICON = '/quote-shared/icons/quote-icon-';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const icon = n => `<img src="${ICON}${n}.svg" alt="" class="v2-tile-icon" width="48" height="48" onerror="this.remove()">`;
   const $ = id => document.getElementById(id);

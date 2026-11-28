@@ -15,7 +15,7 @@
   const ctaSource = LIVE ? (srcParam || 'motorcycle_quote') : 'motorcycle_v2_test';
   const MAX_VEHICLES = 3, MAX_RIDERS = 4;
 
-  const ICON_BASE = 'https://img.billlayneinsurance.com/i/2026/11/quote-icon-';
+  const ICON_BASE = '/quote-shared/icons/quote-icon-';
   const ICONS = { yes: 'insured-yes-8pg2wf', no: 'insured-no-mk4ws4', advise: 'coverage-not-sure-jmye8d', confirm: 'confirm-dbnygk' };
   const icon = n => `<img src="${ICON_BASE}${ICONS[n]}.svg" alt="" class="v2-tile-icon" width="48" height="48" onerror="this.remove()">`;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
