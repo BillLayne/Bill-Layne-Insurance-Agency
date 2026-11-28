@@ -22,6 +22,8 @@
  *   4. The new address serves only the mail pages, under a policy that lets nothing else run.
  *   5. The old address passes visitors on and offers ONE click to carry the connection across.
  *   6. Three keys: full (this page only), draft-only (every other tool), website (agency inbox).
+ *   7. The optional hero image: one approved picture row, a flattened JPEG, never carried
+ *      into the next customer's email.
  */
 'use strict';
 const http = require('http');
@@ -41,6 +43,9 @@ const b64url = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').
 const unb64url = (s) => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
 const gwLink = (obj) => '#gw=' + b64url(JSON.stringify(obj));
 const email = (who) => `<!-- SUBJECT: welcome ${who} -->\n<!doctype html><html><body><table width="600"><tr><td>Welcome, ${who}.</td></tr></table></body></html>`;
+// an email shaped like the house templates: header row, hero banner row (class hero-pad), body row
+const bannerEmail = (who) => `<!-- SUBJECT: welcome ${who} -->\n<!doctype html><html><body><table width="600" class="container"><tr><td>HEADER LOGO</td></tr>\n<!-- SECTION 2 - HERO BANNER -->\n<tr><td class="hero-pad">Welcome, ${who}.</td></tr><tr><td>Body text</td></tr></table></body></html>`;
+const count = (text, part) => String(text || '').split(part).length - 1;
 const zLink = (who, to) => '#z=' + b64url(zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'Welcome - ' + who, subject: 'welcome ' + who, to: to, cc: '', html: email(who) }))));
 
 /* ---------- the mock gateway ---------- */
@@ -61,8 +66,45 @@ function mockAnswer(endpoint, j) {
 }
 function record(endpoint, body) {
   let j = {}; try { j = JSON.parse(body); } catch (_) {}
-  log.push({ endpoint, secret: j.secret || null, mode: j.mode || null, to: j.to || '', subject: j.subject || '', files: (j.attachments || []).map(a => a.name) });
+  log.push({ endpoint, secret: j.secret || null, mode: j.mode || null, to: j.to || '', subject: j.subject || '', files: (j.attachments || []).map(a => a.name), html: j.html || '' });
   return j;
+}
+
+/* ---------- a pretend BLI image host: checks the access code, records uploads, serves one small picture ---------- */
+const uploads = [];
+let imageApiCalls = 0;            // every request that reached the pretend host's API, accepted or not
+let imageCode = 'image-code-for-tests';
+let SMALL_JPEG = Buffer.alloc(0), BIG_PNG = Buffer.alloc(0);      // made in the browser once it is up
+function jpegSize(buf) {
+  for (let i = 2; i < buf.length - 9;) {
+    if (buf[i] !== 0xFF) { i++; continue; }
+    const m = buf[i + 1];
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return {};
+}
+function imageHost(route) {
+  const req = route.request(), u = new URL(req.url());
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS', 'access-control-allow-headers': 'x-access-code, content-type' };
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  if (u.pathname.startsWith('/api/')) {
+    const json = (status, body) => route.fulfill({ status, headers: Object.assign({ 'content-type': 'application/json' }, cors), body: JSON.stringify(body) });
+    const code = req.headers()['x-access-code'] || '';
+    imageApiCalls++;
+    if (code !== imageCode) return json(401, { error: 'Unauthorized' });
+    if (u.pathname === '/api/check') return json(200, { ok: true });
+    if (u.pathname === '/api/upload' && req.method() === 'POST') {
+      const body = req.postDataBuffer() || Buffer.alloc(0);
+      const name = (u.searchParams.get('filename') || 'image.jpg').replace(/\.jpg$/i, '').toLowerCase();
+      uploads.push(Object.assign({ filename: u.searchParams.get('filename'), label: u.searchParams.get('label'), type: req.headers()['content-type'], code, bytes: body.length,
+        jpeg: body.length > 3 && body[0] === 0xFF && body[1] === 0xD8 }, jpegSize(body)));
+      return json(200, { key: '2026/11/' + name + '-t' + uploads.length + '.jpg', url: 'https://img.billlayneinsurance.com/i/2026/11/' + name + '-t' + uploads.length + '.jpg', size: body.length });
+    }
+    return json(404, { error: 'not found' });
+  }
+  if (/missing/.test(u.pathname)) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
+  return route.fulfill({ status: 200, contentType: 'image/jpeg', body: SMALL_JPEG });
 }
 
 (async () => {
@@ -128,6 +170,15 @@ function record(endpoint, body) {
   for (const channel of ['chrome', 'msedge', null]) {
     try { browser = await chromium.launch(Object.assign({ headless: true, args: ['--host-resolver-rules=MAP www.billlayneinsurance.com 127.0.0.1'] }, channel ? { channel } : {})); break; } catch (_) {}
   }
+  {   // two real pictures, drawn by the browser itself: a 1200 x 460 JPEG and a 2400 x 900 PNG with a see-through background
+    const pg = await browser.newPage();
+    const made = await pg.evaluate(() => {
+      const draw = (w, h, type, fill) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); if (fill) { g.fillStyle = fill; g.fillRect(0, 0, w, h); } g.fillStyle = '#c8a84e'; g.fillRect(w * 0.3, h * 0.3, w * 0.4, h * 0.4); return c.toDataURL(type, 0.7).split(',')[1]; };
+      return { jpeg: draw(1200, 460, 'image/jpeg', '#336699'), png: draw(2400, 900, 'image/png', '') };
+    });
+    SMALL_JPEG = Buffer.from(made.jpeg, 'base64'); BIG_PNG = Buffer.from(made.png, 'base64');
+    await pg.close();
+  }
   const sent = (endpoint) => log.filter(x => x.endpoint === endpoint);
   const policyBreaks = [];        // anything a page logs because its own security policy blocked something
   const pageErrors = [];
@@ -143,6 +194,9 @@ function record(endpoint, body) {
     await ctx.route(/^https:\/\/mail\.billlayneinsurance\.com\//, r => { const u = new URL(r.request().url()); const out = newSite(u.pathname, u.search, false); r.fulfill({ status: out.status, headers: out.headers, body: out.body }); });
     // the real old address (https) is answered by the local stand-in for it
     await ctx.route(/^https:\/\/www\.billlayneinsurance\.com\/mail-gateway\//, r => { const u = new URL(r.request().url()); r.fulfill({ status: 302, headers: { location: OLD_ORIGIN + u.pathname + u.search } }); });
+    // the BLI image host and any other picture site exist only inside the test
+    await ctx.route(/^https:\/\/img\.billlayneinsurance\.com\//, imageHost);
+    await ctx.route(/^https:\/\/photos\.example\//, r => r.fulfill({ status: 200, contentType: 'image/jpeg', body: SMALL_JPEG }));
     await ctx.route(GOOGLE, r => { const j = record('/google', r.request().postData() || '{}'); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(mockAnswer('/mock/real', j)) }); });
     const page = await ctx.newPage();
     const errors = [];
@@ -458,11 +512,11 @@ function record(endpoint, body) {
       let r = await get('/');
       const csp = r.headers.get('content-security-policy') || '';
       ok('the Universal Sender is served with a policy that allows only its own scripts', r.status === 200 && /script-src 'self'(;|$)/.test(csp) && /default-src 'none'/.test(csp) && !/unsafe-eval/.test(csp) && !/script-src[^;]*unsafe-inline/.test(csp), csp);
-      ok('...may only talk to the Google script and the website health check', /connect-src https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com https:\/\/www\.billlayneinsurance\.com( http:\/\/127\.0\.0\.1:\* http:\/\/localhost:\*)?(;|$)/.test(csp), csp);
+      ok('...may only talk to the Google script, the website health check and the BLI image host', /connect-src https:\/\/script\.google\.com https:\/\/script\.googleusercontent\.com https:\/\/www\.billlayneinsurance\.com https:\/\/img\.billlayneinsurance\.com( http:\/\/127\.0\.0\.1:\* http:\/\/localhost:\*)?(;|$)/.test(csp), csp);
       ok('...cannot be framed, cached or rewritten in transit', /frame-ancestors 'none'/.test(csp) && r.headers.get('x-frame-options') === 'DENY' && /no-store/.test(r.headers.get('cache-control')) && /no-transform/.test(r.headers.get('cache-control')) && r.headers.get('x-content-type-options') === 'nosniff', Object.fromEntries(r.headers));
       ok('...and is kept out of search engines', /noindex/.test(r.headers.get('x-robots-tag') || ''));
       ok('the policy for the real address has no local test addresses in it', !/127\.0\.0\.1|localhost/.test(rules.contentSecurityPolicy(false)) && /127\.0\.0\.1/.test(rules.contentSecurityPolicy(true)));
-      for (const p of ['/studio.html', '/receipt.html', '/sender.js', '/moved.js', '/studio.js', '/receipt.js', '/studio-templates.js', '/receipt-template.js']) {
+      for (const p of ['/studio.html', '/receipt.html', '/sender.js', '/moved.js', '/hero.js', '/studio.js', '/receipt.js', '/studio-templates.js', '/receipt-template.js']) {
         r = await get(p);
         ok(p + ' is served with the policy', r.status === 200 && /script-src 'self'/.test(r.headers.get('content-security-policy') || ''), r.status);
       }
@@ -727,6 +781,180 @@ function record(endpoint, body) {
       const after = await t2.page.evaluate(() => ({ text: document.getElementById('setupAsk').textContent, badge: document.getElementById('connBadge').textContent }));
       ok('typing the settings in by hand clears the "not connected yet" note', !/not connected yet/.test(after.text) && /connected/.test(after.badge), after);
       await t.ctx.close(); await t2.ctx.close();
+    }
+
+    /* ===== 10. the optional hero image ===== */
+    const heroState = (page) => page.evaluate(() => ({
+      status: document.getElementById('heroStatus').textContent, current: !document.getElementById('heroCurrent').hidden,
+      summary: document.getElementById('heroSummary').textContent, pill: (document.getElementById('heroPill') || {}).textContent || '',
+      preview: document.getElementById('preview').srcdoc || '', box: (document.getElementById('htmlInput') || {}).value || '',
+      codeRow: !document.getElementById('heroCodeRow').hidden, state: window.BLIHero.get(), savedCode: localStorage.getItem('bliImageHost.code'),
+    }));
+    const useLink = async (page, u) => { await page.evaluate(() => { document.getElementById('heroDetails').open = true; }); await page.fill('#heroUrl', u); await page.click('#heroUseBtn'); await page.waitForTimeout(800); };
+    const loadHtml = async (page, name, html, marker) => {
+      await page.setInputFiles('#fileInput', { name, mimeType: 'text/html', buffer: Buffer.from(html) });
+      await page.waitForFunction((m) => document.getElementById('htmlInput').value.includes(m), marker);
+      await page.waitForTimeout(200);
+    };
+    const RESIZER = 'https://img.billlayneinsurance.com/cdn-cgi/image/format=jpeg,width=1200,quality=85/';
+    {
+      const t = await fresh(SETTINGS);
+      await t.open(''); log.length = 0;
+      await loadHtml(t.page, 'customer A.html', bannerEmail('customer A'), 'Welcome, customer A');
+      let h = await heroState(t.page);
+      ok('no hero image unless one is chosen: the email is exactly what was loaded', !h.state && !h.current && !/hero-img/.test(h.preview) && /optional/.test(h.summary) && !h.pill, { summary: h.summary, pill: h.pill });
+
+      await useLink(t.page, 'http://photos.example/hero.jpg');
+      h = await heroState(t.page);
+      ok('a link that is not https is refused', !h.state && /https/.test(h.status) && !/hero-img/.test(h.preview), h.status);
+      await useLink(t.page, 'https://img.billlayneinsurance.com/i/2026/11/missing-photo.jpg');
+      h = await heroState(t.page);
+      ok('a link that does not load as a picture is refused', !h.state && /did not load/.test(h.status) && !/hero-img/.test(h.preview), h.status);
+
+      await useLink(t.page, 'https://img.billlayneinsurance.com/i/2026/11/family-photo-abc123.png');
+      h = await heroState(t.page);
+      const WANT = RESIZER + 'i/2026/11/family-photo-abc123.png';
+      ok('a BLI image host link is added, and is served as a flattened JPEG no wider than 1200', !!h.state && h.state.url === WANT && h.current && /Hero image added \(1200 x 460\)/.test(h.status) && /family-photo-abc123/.test(h.summary), { state: h.state, status: h.status });
+      ok('the preview shows it once, between the header and the hero banner', count(h.preview, 'class="hero-img"') === 1 && h.preview.indexOf('HEADER LOGO') < h.preview.indexOf('hero-img') && h.preview.indexOf('hero-img') < h.preview.indexOf('class="hero-pad"') && /above the hero section/.test(h.pill), h.pill);
+      ok('the code box itself is left alone', !/hero-img/.test(h.box) && /Welcome, customer A/.test(h.box));
+      await t.page.fill('#toInput', 'customer-a@example.invalid');
+      await t.page.click('#draftBtn'); await t.page.waitForTimeout(700);
+      const drafted = (log[log.length - 1] || {}).html || '';
+      ok('the draft carries the same picture row, in the approved Gmail-safe form', log.length === 1 && drafted.indexOf('<img class="hero-img" src="' + WANT + '"') !== -1 && count(drafted, 'hero-img') === 1 &&
+        drafted.indexOf('hero-img') < drafted.indexOf('class="hero-pad"') && /width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;/.test(drafted) && /alt="Bill Layne Insurance"/.test(drafted), drafted.slice(0, 400));
+
+      await loadHtml(t.page, 'customer B.html', bannerEmail('customer B'), 'Welcome, customer B');
+      h = await heroState(t.page); let st = await state(t.page);
+      ok('loading the NEXT email clears the hero image as well, and says so', !h.state && !/hero-img/.test(h.preview) && /ask-card show ok/.test(st.carry) && /Hero image/.test(st.carryText) && /family-photo-abc123/.test(st.carryText), st.carryText);
+      await t.page.click('#carryUndo'); await t.page.waitForTimeout(400);
+      h = await heroState(t.page);
+      ok('"Put them back" restores the hero image too', !!h.state && h.state.url === WANT && count(h.preview, 'class="hero-img"') === 1, h.state);
+      await t.page.evaluate(() => { document.getElementById('heroDetails').open = true; });
+      await t.page.click('#heroRemove'); await t.page.waitForTimeout(400);
+      h = await heroState(t.page);
+      ok('Remove takes the picture out again', !h.state && !h.current && !/hero-img/.test(h.preview) && !h.pill, h.status);
+
+      await useLink(t.page, 'https://photos.example/team.jpg');
+      h = await heroState(t.page);
+      ok('a picture on another site is used as it is, with a tip to upload it instead', !!h.state && h.state.url === 'https://photos.example/team.jpg' && /not on the BLI image host/.test(h.status), h.status);
+      await t.page.fill('#heroAlt', 'The team at the Elkin office'); await t.page.dispatchEvent('#heroAlt', 'change'); await t.page.waitForTimeout(300);
+      h = await heroState(t.page);
+      ok('the description is used as the picture\'s alt text', /alt="The team at the Elkin office"/.test(h.preview), h.preview.slice(0, 200));
+      await loadHtml(t.page, 'customer C.html', bannerEmail('customer C'), 'Welcome, customer C');
+      st = await state(t.page); h = await heroState(t.page);
+      ok('a hero image that was never sent is kept but questioned when another email is loaded', /ask-card show$/.test(st.carry) && /Hero image/.test(st.carryText) && !!h.state, st.carryText);
+      await t.page.click('#carryClear'); await t.page.waitForTimeout(400);
+      h = await heroState(t.page);
+      ok('"No, clear them" removes the hero image from the email', !h.state && !/hero-img/.test(h.preview), h.state);
+
+      // where the picture lands, for every shape of email
+      const placed = await t.page.evaluate(() => {
+        const H = window.BLIHero, out = {};
+        H.set('https://photos.example/a.jpg', 'A family at home', 'a.jpg', true);
+        out.slot = H.applyToHtml('<table width="600"><tr><td><img class="hero-img" src="{{HERO_IMAGE_URL}}" alt="{{HERO_IMAGE_ALT}}" width="600"></td></tr></table>');
+        out.swap = H.applyToHtml('<table width="600"><tr><td><img alt="old words" class="x hero-img" width="600" src="https://old.example/o.jpg"></td></tr><tr><td class="hero-pad">t</td></tr></table>');
+        out.swapNoBanner = H.applyToHtml('<table width="600"><tr><td>intro</td></tr><tr><td>words beside it <img class="hero-img" src="https://old.example/o.jpg" width="300"></td></tr><tr><td>body</td></tr></table>');
+        out.gold = H.applyToHtml('<table width="600"><tr><td>LOGO <img src="https://x.example/logo.png" width="180"></td></tr>\n<!--IF:HERO_IMAGE-->\n<tr><td style="padding:0;line-height:0;font-size:0"><a href="https://x.example/quote" target="_blank"><img src="https://old.example/photo.jpg" alt="old words" width="600" style="display:block"></a></td></tr>\n<!--ENDIF:HERO_IMAGE-->\n<tr><td class="hero-pad">Hello</td></tr></table>');
+        out.logoAbove = H.applyToHtml('<table width="600"><tr><td><img src="https://x.example/logo.png" width="180" alt="logo"></td></tr><tr><td class="hero-pad">Hello</td></tr></table>');
+        out.spacerAbove = H.applyToHtml('<table width="600"><tr><td><img src="https://x.example/s.png" width="600" height="1" alt=""></td></tr><tr><td class="hero-pad">Hello</td></tr></table>');
+        out.card = H.applyToHtml('<html><body><table role="presentation" width="600"><tbody><tr><td>only text</td></tr></tbody></table></body></html>');
+        out.body = H.applyToHtml('<html><body style="margin:0"><p>plain note</p></body></html>');
+        out.bare = H.applyToHtml('<p>no body tag</p>');
+        H.set('https://photos.example/a.jpg', 'He said "hi" <b>', '', true);
+        out.row = H.rowHtml();
+        H.clear(true);
+        out.none = H.applyToHtml('<table width="600"><tr><td class="hero-pad">t</td></tr></table>');
+        out.links = [H.normalizeUrl('https://img.billlayneinsurance.com/i/2026/11/x.webp'), H.normalizeUrl('https://img.billlayneinsurance.com/cdn-cgi/image/width=800/i/2026/11/x.png'), H.normalizeUrl('javascript:alert(1)'), H.normalizeUrl('https://a.example/x.jpg" onerror="x'), H.normalizeUrl('  https://a.example/ok.jpg  ')];
+        return out;
+      });
+      ok('an email with an empty hero photo slot gets it filled', placed.slot.where === 'filled the hero photo slot' && /src="https:\/\/photos\.example\/a\.jpg" alt="A family at home"/.test(placed.slot.html) && !/\{\{/.test(placed.slot.html), placed.slot);
+      ok('an email that already has a hero photo gets the picture swapped, not a second one', placed.swap.where === 'replaced the hero photo' && count(placed.swap.html, '<img') === 1 && /src="https:\/\/photos\.example\/a\.jpg"/.test(placed.swap.html) && !/old\.example|old words/.test(placed.swap.html), placed.swap);
+      ok('...also when that hero photo sits somewhere else in the email (no banner below it)', placed.swapNoBanner.where === 'replaced the hero photo' && count(placed.swapNoBanner.html, '<img') === 1 && /src="https:\/\/photos\.example\/a\.jpg"/.test(placed.swapNoBanner.html) && !/old\.example/.test(placed.swapNoBanner.html), placed.swapNoBanner);
+      ok('a hero photo with no class (Gold Elite emails: one wide picture right above the banner) is swapped too, and keeps its link', placed.gold.where === 'replaced the hero photo' && count(placed.gold.html, '<img') === 2 && /<a href="https:\/\/x\.example\/quote" target="_blank"><img src="https:\/\/photos\.example\/a\.jpg" alt="A family at home" width="600"/.test(placed.gold.html) && !/old\.example|old words/.test(placed.gold.html), placed.gold);
+      ok('...but a logo or a 1 px spacer above the banner is left alone and the photo is added below it', placed.logoAbove.where === 'added above the hero section' && count(placed.logoAbove.html, '<img') === 2 && /logo\.png/.test(placed.logoAbove.html) &&
+        placed.spacerAbove.where === 'added above the hero section' && count(placed.spacerAbove.html, '<img') === 2 && /s\.png/.test(placed.spacerAbove.html), { logo: placed.logoAbove.where, spacer: placed.spacerAbove.where });
+      ok('an email with no hero banner gets it as the first row of the 600 px card', placed.card.where === 'added at the top of the email' && /<tbody><tr><td bgcolor="#EAF2FB"/.test(placed.card.html) && placed.card.html.indexOf('hero-img') < placed.card.html.indexOf('only text'), placed.card);
+      ok('a plain email with no card gets it at the top', /<body style="margin:0">\s*<div style="max-width:600px/.test(placed.body.html) && placed.body.html.indexOf('hero-img') < placed.body.html.indexOf('plain note') && /^<div style="max-width:600px/.test(placed.bare.html), { body: placed.body.html.slice(0, 120), bare: placed.bare.html.slice(0, 60) });
+      ok('with no hero image an email is returned untouched', placed.none.where === '' && placed.none.html === '<table width="600"><tr><td class="hero-pad">t</td></tr></table>', placed.none);
+      ok('words typed as the description cannot break out of the picture tag', /alt="He said &quot;hi&quot; &lt;b&gt;"/.test(placed.row) && count(placed.row, '<img') === 1, placed.row);
+      ok('only real https picture links are accepted; BLI links get the resizer once', placed.links[0] === RESIZER + 'i/2026/11/x.webp' && placed.links[1] === 'https://img.billlayneinsurance.com/cdn-cgi/image/width=800/i/2026/11/x.png' && placed.links[2] === '' && placed.links[3] === '' && placed.links[4] === 'https://a.example/ok.jpg', placed.links);
+      ok('the hero image checks ran without script errors', !t.errors.length, t.errors);
+      await t.ctx.close();
+    }
+    {
+      // uploading: the picture goes to the BLI image host and comes back as a link
+      const t = await fresh(SETTINGS);
+      await t.open(''); uploads.length = 0; imageApiCalls = 0; imageCode = 'image-code-for-tests';
+      await loadHtml(t.page, 'customer U.html', bannerEmail('customer U'), 'Welcome, customer U');
+      await t.page.evaluate(() => { document.getElementById('heroDetails').open = true; });
+      const pick = async (name, type, buffer, wait) => { await t.page.setInputFiles('#heroFile', { name, mimeType: type, buffer }); await t.page.waitForTimeout(wait || 1500); };
+      await pick('Family Photo (final).png', 'image/png', BIG_PNG, 600);
+      let h = await heroState(t.page);
+      ok('the first upload in a browser asks for the image host access code, and nothing is sent to the image host yet', h.codeRow && !h.state && uploads.length === 0 && imageApiCalls === 0 && /Uploading needs the image host access code/.test(h.status), { status: h.status, imageApiCalls });
+      const boxLook = await t.page.evaluate(() => { const b = document.getElementById('heroCode'); return b.type + ' / ' + getComputedStyle(b).webkitTextSecurity; });
+      ok('...in a masked text box, not a password box', boxLook === 'text / disc', boxLook);
+      await t.page.fill('#heroCode', 'wrong-code'); await t.page.click('#heroCodeSave'); await t.page.waitForTimeout(600);
+      h = await heroState(t.page);
+      ok('a wrong access code is refused and not saved', /not accepted/.test(h.status) && uploads.length === 0 && !h.savedCode && !h.state, h.status);
+      await t.page.fill('#heroCode', 'image-code-for-tests'); await t.page.click('#heroCodeSave');
+      await t.page.waitForFunction(() => !!window.BLIHero.get(), null, { timeout: 15000 });
+      await t.page.waitForTimeout(400);
+      h = await heroState(t.page);
+      const up = uploads[0] || {};
+      ok('the right code is saved in this browser and the waiting picture uploads', uploads.length === 1 && h.savedCode === 'image-code-for-tests' && !h.codeRow && up.code === 'image-code-for-tests', { uploads: uploads.length, codeRow: h.codeRow });
+      ok('it is uploaded as a JPEG no wider than 1200 px (this one came in 2400 wide with a see-through background)', up.jpeg && up.type === 'image/jpeg' && up.width === 1200 && up.height === 450 && /^family-photo-final\.jpg$/i.test(up.filename || '') && up.label === 'mail-gateway-hero', up);
+      ok('the link that comes back goes into the email as it is', !!h.state && /^https:\/\/img\.billlayneinsurance\.com\/i\/2026\/11\/family-photo-final-t1\.jpg$/.test(h.state.url) && h.preview.indexOf('src="' + h.state.url + '"') !== -1 && /Uploaded and added \(1200 x 450\)/.test(h.status), { state: h.state, status: h.status });
+      await pick('second.png', 'image/png', BIG_PNG);
+      h = await heroState(t.page);
+      ok('the next upload does not ask again and replaces the picture', uploads.length === 2 && !h.codeRow && /second-t2\.jpg$/.test(h.state.url) && count(h.preview, 'class="hero-img"') === 1, h.state);
+      imageCode = 'the-code-was-changed';
+      await pick('third.png', 'image/png', BIG_PNG);
+      h = await heroState(t.page);
+      ok('if the saved code stops working it is forgotten and asked for again, and the email keeps the picture it had', h.codeRow && /did not accept/.test(h.status) && !h.savedCode && uploads.length === 2 && /second-t2\.jpg$/.test(h.state.url), h.status);
+      imageCode = 'image-code-for-tests';
+      await t.page.evaluate(() => localStorage.setItem('bliImageHost.code', 'image-code-for-tests'));
+      await pick('notes.txt', 'text/plain', Buffer.from('hello'), 500);
+      h = await heroState(t.page);
+      ok('a file that is not a picture is refused', /not a picture/.test(h.status) && uploads.length === 2, h.status);
+      await pick('broken.png', 'image/png', Buffer.from('this is not really a png'), 900);
+      h = await heroState(t.page);
+      ok('a damaged picture file is refused with a plain message', /could not be read as a picture/.test(h.status) && uploads.length === 2, h.status);
+      ok('the upload checks ran without script errors', !t.errors.length, t.errors);
+      await t.ctx.close();
+    }
+    {
+      // Mail Studio: the same control, the picture sits at the top of the hero card
+      const t = await fresh(SETTINGS);
+      await t.open('studio.html'); log.length = 0;
+      await t.page.fill('#f_first', 'Pat');
+      const studio = () => t.page.evaluate(() => ({ checks: document.getElementById('checks').textContent, preview: document.getElementById('preview').srcdoc || '', state: window.BLIHero.get() }));
+      let s0 = await studio();
+      ok('Mail Studio: no hero image unless one is chosen', !s0.state && !/hero-img/.test(s0.preview) && /all clear/.test(s0.checks), s0.checks);
+      await useLink(t.page, 'https://img.billlayneinsurance.com/i/2026/11/office-front-xyz789.jpg');
+      let s1 = await studio();
+      ok('Mail Studio: the picture is the first row of the hero card and the checks stay clear', !!s1.state && /all clear/.test(s1.checks) && count(s1.preview, 'class="hero-img"') === 1 && s1.preview.indexOf('hero-img') < s1.preview.indexOf('class="hero-pad"'), s1.checks);
+      const names = await t.page.evaluate(() => [...document.querySelectorAll('#tplGrid button')].length);
+      let everyTemplate = names >= 5;
+      for (let i = 0; i < names; i++) {
+        await t.page.evaluate((n) => { document.querySelectorAll('#tplGrid button')[n].click(); }, i);
+        await t.page.waitForTimeout(250);
+        const sx = await studio();
+        if (count(sx.preview, 'class="hero-img"') !== 1 || /forbidden/.test(sx.checks)) everyTemplate = false;
+      }
+      ok('Mail Studio: every template shows the picture once and none trips the Cloudflare guard', everyTemplate, names);
+      await t.page.evaluate(() => { document.querySelectorAll('#tplGrid button')[0].click(); });
+      await t.page.fill('#f_first', 'Pat');
+      await t.page.click('#draftBtn'); await t.page.waitForTimeout(900);
+      const drafted = (log.filter(x => x.mode === 'draft')[0] || {}).html || '';
+      ok('Mail Studio: the draft carries the picture', drafted.indexOf('<img class="hero-img" src="' + RESIZER + 'i/2026/11/office-front-xyz789.jpg"') !== -1 && count(drafted, 'hero-img') === 1, drafted.slice(0, 200));
+      await t.page.evaluate(() => { document.getElementById('heroDetails').open = true; });
+      await t.page.click('#heroRemove'); await t.page.waitForTimeout(300);
+      s1 = await studio();
+      ok('Mail Studio: Remove takes it out', !s1.state && !/hero-img/.test(s1.preview), s1.state);
+      const guard = fs.readFileSync(path.join(DIR, 'studio.js'), 'utf8');
+      ok('Mail Studio still refuses Cloudflare\'s scrambled email addresses', /'cdn-cgi\/l\/'/.test(guard) && /'cdn-cgi\/scripts'/.test(guard) && /'email-protection'/.test(guard) && /'__cf_email__'/.test(guard));
+      ok('Mail Studio ran without script errors', !t.errors.length, t.errors);
+      await t.ctx.close();
     }
 
     ok('no page broke its own security policy during the whole run', policyBreaks.length === 0, policyBreaks.slice(0, 4));

@@ -495,7 +495,16 @@
       function(_, a, b){ return a + SPACER_URL + b; });
     if (out !== beforeSpacer) stripped.push('600px CDN spacer');
 
-    return { html: out, stripped: stripped };
+    // Optional hero image (hero.js). Applied here so the preview, Copy, Draft and Send all
+    // carry exactly the same email. The code box itself is never changed.
+    var hero = '';
+    if (window.BLIHero && BLIHero.get()) {
+      var placed = BLIHero.applyToHtml(out);
+      out = placed.html;
+      hero = placed.where;
+    }
+
+    return { html: out, stripped: stripped, hero: hero };
   }
 
   function cleanEmail(html){
@@ -634,6 +643,9 @@
     if (qa.stripped.length) {
       pills.push('<span class="qa-pill ok">&#10003; Auto-cleaned: ' + esc(qa.stripped.join(', ')) + '</span>');
     }
+    if (rep.hero) {
+      pills.push('<span class="qa-pill ok" id="heroPill">&#128444;&#65039; Hero image ' + esc(rep.hero) + '</span>');
+    }
     qaBar.innerHTML = pills.join('');
 
     setPreview(cleaned);
@@ -661,36 +673,40 @@
   var doneFor = null;      // set once a draft or send succeeded for the email on screen
   var carryOpen = false;   // true while a Keep / Clear answer is still owed
   var lastSent = null;     // signature of the last email that went out with Send Now
+  function heroNow(){ return (window.BLIHero && BLIHero.get()) || null; }
   function leftovers(){
-    return { to: $('toInput').value.trim(), cc: $('ccInput').value.trim(), reply: $('replyToInput').value.trim(), files: attachments.slice() };
+    return { to: $('toInput').value.trim(), cc: $('ccInput').value.trim(), reply: $('replyToInput').value.trim(), files: attachments.slice(), hero: heroNow() };
   }
   function leftoverList(l){
     var out = [];
     if (l.to) out.push('To: <b>' + esc(l.to) + '</b>');
     if (l.cc) out.push('CC: <b>' + esc(l.cc) + '</b>');
     if (l.files.length) out.push(l.files.length + ' attachment' + (l.files.length === 1 ? '' : 's') + ': <b>' + esc(l.files.map(function(a){ return a.name; }).join(', ')) + '</b>');
+    if (l.hero) out.push('Hero image: <b>' + esc(l.hero.name || l.hero.url.replace(/^.*\//, '')) + '</b>');
     return '<ul><li>' + out.join('</li><li>') + '</li></ul>';
   }
   function clearLeftovers(){
     $('toInput').value = ''; $('ccInput').value = ''; $('replyToInput').value = '';
     attachments = []; renderAttachments(); updateDefaultsSummary();
+    if (window.BLIHero) BLIHero.clear(true);
   }
   function hideCarry(){ carryOpen = false; var c = $('carryNote'); c.className = 'ask-card'; c.innerHTML = ''; }
   function newEmailLoaded(){
     var l = leftovers();
     var wasDone = !!doneFor;
     doneFor = null; lastSent = null;
-    if (!l.to && !l.cc && !l.files.length) { hideCarry(); return; }
+    if (!l.to && !l.cc && !l.files.length && !l.hero) { hideCarry(); return; }
     var c = $('carryNote');
     if (wasDone) {
       clearLeftovers();
       carryOpen = false;
       c.className = 'ask-card show ok';
-      c.innerHTML = '&#129529; <b>New email loaded.</b> The last email was already created, so its recipient and attachments were cleared:' + leftoverList(l) +
+      c.innerHTML = '&#129529; <b>New email loaded.</b> The last email was already created, so its recipient, attachments and hero image were cleared:' + leftoverList(l) +
         '<div class="ask-btns"><button type="button" class="btn-quiet btn-mini" id="carryUndo">Put them back (same customer)</button></div>';
       $('carryUndo').addEventListener('click', function(){
         $('toInput').value = l.to; $('ccInput').value = l.cc; $('replyToInput').value = l.reply;
         attachments = l.files.slice(); renderAttachments(); updateDefaultsSummary(); hideCarry();
+        if (l.hero && window.BLIHero) BLIHero.set(l.hero.url, l.hero.alt, l.hero.name);   // repaints the preview
       });
     } else {
       carryOpen = true;
@@ -699,7 +715,7 @@
         '<div class="ask-btns"><button type="button" class="btn-primary btn-mini" id="carryKeep">Yes, keep them</button>' +
         '<button type="button" class="btn-quiet btn-mini" id="carryClear">No, clear them</button></div>';
       $('carryKeep').addEventListener('click', hideCarry);
-      $('carryClear').addEventListener('click', function(){ clearLeftovers(); hideCarry(); });
+      $('carryClear').addEventListener('click', function(){ clearLeftovers(); hideCarry(); refresh(); });
     }
   }
   function emailSignature(to, subject, html){
@@ -920,6 +936,7 @@
       $('ccInput').value = String(p.cc || '');
       updateDefaultsSummary();
       attachments = []; renderAttachments();
+      if (window.BLIHero) BLIHero.clear(true);
       doneFor = null; lastSent = null; hideCarry();
       refresh({ collapseCode: true, overwriteSubject: false });
       showHandoff(true, '&#9989; Loaded <b>' + esc(p.name || 'email') + '</b>. Verify recipient &amp; preview, add any PDF attachment, then click <b>Create Gmail Draft</b>.');
@@ -956,6 +973,7 @@
   $('resetAllBtn').addEventListener('click', function(){
     disarmAll();
     doneFor = null; lastSent = null; hideCarry();
+    if (window.BLIHero) BLIHero.clear(true);
     sourceLabel = '';
     $('htmlInput').value = '';
     $('toInput').value = '';
@@ -1159,6 +1177,7 @@
   $('draftBtn').addEventListener('click', function(){ if (sendArmed || qaOverrideFor !== 'draft') disarmAll(); submit('draft'); });
   $('sendBtn').addEventListener('click', function(){ if (qaOverrideFor === 'draft') disarmAll(); submit('send'); });
 
+  if (window.BLIHero) BLIHero.mount($('heroBox'), { onChange: function(){ disarmAll(); refresh(); } });
   loadSettings();
   refresh();
   takeHandoff();

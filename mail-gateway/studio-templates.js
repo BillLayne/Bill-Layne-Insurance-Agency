@@ -96,8 +96,11 @@ window.BLI_STUDIO = (function () {
 
   // Hero card. opts: {gradient, bgcolor, badge, heading, sub, box:{label,big,sub}, chips:[{label,value}]}
   function heroCard(o) {
+    // Optional hero photo (hero.js): the approved full-width picture row, first thing in the hero card.
+    var photo = (window.BLIHero && window.BLIHero.get()) ? window.BLIHero.rowHtml() : '';
     var h = '<tr>\n<td style="padding-bottom:4px;">\n' +
       '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" bgcolor="' + o.bgcolor + '" style="border:1px solid #e2e8f0;">\n' +
+      photo +
       '<tr><td class="hero-pad" align="center" style="padding:34px 32px;background:' + o.gradient + ';background-color:' + o.bgcolor + ';text-align:center;">\n';
     if (o.badge) {
       h += '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 16px auto;"><tr>' +

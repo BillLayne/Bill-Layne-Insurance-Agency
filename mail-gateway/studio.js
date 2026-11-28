@@ -242,7 +242,7 @@
     var problems = [];
     var m = html.match(/\{\{[A-Z_]+\}\}/);
     if (m) problems.push('unfilled variable ' + m[0]);
-    ['cdn-cgi', '__cf_email__', 'email-protection', 'XacnUW4', 'border-radius:50%'].forEach(function (bad) {
+    ['cdn-cgi/l/', 'cdn-cgi/scripts', '__cf_email__', 'email-protection', 'XacnUW4', 'border-radius:50%'].forEach(function (bad) {
       if (html.indexOf(bad) !== -1) problems.push('forbidden string: ' + bad);
     });
     if (html.indexOf('mailto:Save@BillLayneInsurance.com') === -1) problems.push('Save@ mailto missing');
@@ -365,6 +365,7 @@
 
   document.addEventListener('input', disarm, true);
   document.addEventListener('change', disarm, true);
+  if (window.BLIHero) window.BLIHero.mount($('heroBox'), { onChange: function () { disarm(); render(); } });
   loadSettings();
   selectTemplate(TPLS[0].id);
 })();
