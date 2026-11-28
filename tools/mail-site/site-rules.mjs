@@ -7,8 +7,9 @@
  * The whole point of this address: the key that sends email lives in this origin's
  * storage, so nothing may run here except the mail tools' own scripts.
  *   - script-src 'self'      no inline script, no outside script, no eval
- *   - connect-src            the Google script (and its redirect host), plus the website's
- *                            own health check for the After an Accident report
+ *   - connect-src            the Google script (and its redirect host), the website's own
+ *                            health check for the After an Accident report, and the BLI image
+ *                            host (hero image upload)
  *   - frame-ancestors 'none' the pages cannot be framed (no click-jacking of Send Now)
  * Styles stay 'unsafe-inline' because the tools preview finished emails, and emails are
  * built from inline styles. A style cannot read storage.
@@ -20,7 +21,7 @@ const PAGES = {
   '/studio': '/studio.html', '/studio.html': '/studio.html',
   '/receipt': '/receipt.html', '/receipt.html': '/receipt.html',
 };
-const SCRIPTS = new Set(['/moved.js', '/sender.js', '/studio.js', '/receipt.js', '/studio-templates.js', '/receipt-template.js']);
+const SCRIPTS = new Set(['/moved.js', '/hero.js', '/sender.js', '/studio.js', '/receipt.js', '/studio-templates.js', '/receipt-template.js']);
 
 /** What to do with a request path: { asset, kind } | { redirect } | { status: 404 } */
 export function resolve(pathname) {
@@ -36,7 +37,8 @@ export function resolve(pathname) {
 export function contentSecurityPolicy(local) {
   // local = the site is running on this computer (wrangler dev / the tests), where the
   // "gateway" is a mock on 127.0.0.1. Never true on the real address.
-  const connect = ['https://script.google.com', 'https://script.googleusercontent.com', 'https://www.billlayneinsurance.com']
+  // img.billlayneinsurance.com: the optional hero image upload (hero.js) stores the picture there
+  const connect = ['https://script.google.com', 'https://script.googleusercontent.com', 'https://www.billlayneinsurance.com', 'https://img.billlayneinsurance.com']
     .concat(local ? ['http://127.0.0.1:*', 'http://localhost:*'] : []);
   return [
     "default-src 'none'",
