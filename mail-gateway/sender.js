@@ -69,7 +69,11 @@
      a different address then kept the saved secret and the page's own connection
      check posted that secret to the new address. Now a link must carry BOTH values,
      the address must be a Google script, and nothing is saved, checked or sent until
-     someone clicks Yes. */
+     someone clicks Yes.
+     2026-11-30: Yes now CHECKS the link with its gateway first and saves it only if the
+     gateway accepts the key. The key was changed on 2026-11-26, so an old link, or a
+     connection carried from the old address, holds a dead key: saving it over a working
+     connection is how "it will not send" happened. */
   var pendingGw = null;
   var notConnectedHint = false;
   function showSetup(kind, html){
@@ -114,14 +118,31 @@
       '<button type="button" class="btn-quiet btn-mini" id="setupNo">No, ignore the link</button></div>');
     $('setupYes').addEventListener('click', function(){
       if (!pendingGw) return;
-      localStorage.setItem(LS.url, pendingGw.u);
-      localStorage.setItem(LS.secret, pendingGw.s);
-      pendingGw = null;
-      $('gwUrl').value = localStorage.getItem(LS.url);
-      $('gwSecret').value = localStorage.getItem(LS.secret);
-      $('setStatus').textContent = '\u2014 saved \u2713';
-      showSetup('ok', '&#9989; Connected. Checking the gateway&hellip;');
-      pingGateway(false);
+      var g = pendingGw;
+      var hadOne = !!(localStorage.getItem(LS.url) && localStorage.getItem(LS.secret));
+      var kept = hadOne ? ' The connection saved in this browser was not changed.' : '';
+      showSetup('ask', 'Checking that link with its gateway&hellip;');
+      pingWith(g.u, g.s).then(function(d){
+        if (pendingGw !== g) return;                    // answered another way meanwhile
+        pendingGw = null;
+        if (d && d.ok) {
+          localStorage.setItem(LS.url, g.u);
+          localStorage.setItem(LS.secret, g.s);
+          $('gwUrl').value = localStorage.getItem(LS.url);
+          $('gwSecret').value = localStorage.getItem(LS.secret);
+          $('setStatus').textContent = '\u2014 saved \u2713';
+          showSetup('ok', '&#9989; Connected. Checking the gateway&hellip;');
+          pingGateway(false);
+          return;
+        }
+        if (d && d.unreachable) {
+          showSetup('err', '&#10060; <b>The gateway in that link could not be reached, so nothing was saved.</b>' + kept + ' Check the internet connection and open the link again.');
+          return;
+        }
+        showSetup('err', '&#10060; <b>The gateway did not accept the key in that link, so nothing was saved.</b>' + kept +
+          ' The key was probably changed after the link was made. ' +
+          (hadOne ? 'Nothing else is needed.' : 'Paste the current Gateway URL and key in <b>Gateway settings</b> below, or make a fresh setup link on a computer that is connected.'));
+      });
     });
     $('setupNo').addEventListener('click', function(){
       pendingGw = null;
@@ -147,15 +168,15 @@
   });
 
   /* ---------- Nothing saved here yet ----------
-     If this browser was connected at the old address, the old page can hand the connection
-     over, also a second time: that covers a mistaken "No" and a link that got lost on the way. */
-  var OLD_ADDRESS = 'https://www.billlayneinsurance.com/mail-gateway/';
+     Until 2026-11-30 this offered to bring the connection over from the old address. The key
+     was changed on 2026-11-26, so anything still saved there is dead (or is PDF Studio's
+     draft-only key): the offer could only break a browser. Two honest ways are left. */
   function showNotConnectedHint(){
-    showSetup('ask', '<b>This browser is not connected yet.</b> If it was connected at the old address, one click brings the connection here.' +
-      '<div class="ask-btns"><button type="button" class="btn-primary btn-mini" id="carryFromOld">Bring my connection from the old address</button></div>' +
-      '<span class="note">If that brings you straight back here, nothing is saved there: enter the Gateway URL and key in Settings below.</span>');
+    showSetup('ask', '<b>This browser is not connected yet.</b> Two ways to connect it:' +
+      '<ul><li>Open <b>Gateway settings</b> below and paste the Gateway URL and the key, then click Save &amp; Test.</li>' +
+      '<li>Or, on a computer that is already connected, open Gateway settings, click <b>Copy setup link</b>, and open that link in this browser.</li></ul>' +
+      '<span class="note">A connection saved at the old address cannot be brought over any more: the key was changed after the move.</span>');
     notConnectedHint = true;
-    $('carryFromOld').addEventListener('click', function(){ location.href = OLD_ADDRESS + '?carry=1'; });
   }
   function clearNotConnectedHint(){
     if (!notConnectedHint) return;
@@ -916,6 +937,11 @@
     var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     return new Response(stream).text();
   }
+  // A ring around Send Now while a hand-off asked for sending. It is only a pointer.
+  function setSendWanted(on){
+    var b = $('sendBtn');
+    if (on) b.classList.add('wanted'); else b.classList.remove('wanted');
+  }
   function showHandoff(ok, htmlMsg){
     var h = $('handoff');
     h.className = 'show' + (ok ? '' : ' err');
@@ -939,7 +965,23 @@
       if (window.BLIHero) BLIHero.clear(true);
       doneFor = null; lastSent = null; hideCarry();
       refresh({ collapseCode: true, overwriteSubject: false });
-      showHandoff(true, '&#9989; Loaded <b>' + esc(p.name || 'email') + '</b>. Verify recipient &amp; preview, add any PDF attachment, then click <b>Create Gmail Draft</b>.');
+      // "intent":"send" comes from a template's Send Now button. It only changes where this page
+      // points: nothing is sent, and nothing is armed, until someone clicks Send Now here (twice).
+      var wantsSend = p.intent === 'send';
+      setSendWanted(wantsSend);
+      if (wantsSend) {
+        var hasTo = !!$('toInput').value.trim();
+        showHandoff(true, '&#9989; Loaded <b>' + esc(p.name || 'email') + '</b>, ready to send. ' +
+          (hasTo ? 'Check the recipient and the preview, add any PDF attachment, then click <b>Send Now</b>.'
+                 : '<b>Type the customer&rsquo;s email in To</b>, check the preview, add any PDF attachment, then click <b>Send Now</b>.') +
+          ' Nothing goes out until you click Send Now twice.');
+        setTimeout(function(){
+          if (hasTo) $('sendBtn').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          else { $('toInput').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('toInput').focus(); }
+        }, 350);
+      } else {
+        showHandoff(true, '&#9989; Loaded <b>' + esc(p.name || 'email') + '</b>. Verify recipient &amp; preview, add any PDF attachment, then click <b>Create Gmail Draft</b>.');
+      }
     }).catch(function(){
       showHandoff(false, '&#10060; That hand-off link could not be read. Drop or paste the email HTML below instead.');
     });
@@ -981,6 +1023,7 @@
     $('subjectInput').value = '';
     $('replyToInput').value = '';
     $('handoff').className = '';
+    setSendWanted(false);
     attachments = [];
     renderAttachments();
     updateDefaultsSummary();
@@ -1174,8 +1217,8 @@
 
   // A click on Draft cancels a pending Send (and the other way round), but it must
   // not cancel its own "draft anyway" arm: that is what made the second click do nothing.
-  $('draftBtn').addEventListener('click', function(){ if (sendArmed || qaOverrideFor !== 'draft') disarmAll(); submit('draft'); });
-  $('sendBtn').addEventListener('click', function(){ if (qaOverrideFor === 'draft') disarmAll(); submit('send'); });
+  $('draftBtn').addEventListener('click', function(){ setSendWanted(false); if (sendArmed || qaOverrideFor !== 'draft') disarmAll(); submit('draft'); });
+  $('sendBtn').addEventListener('click', function(){ setSendWanted(false); if (qaOverrideFor === 'draft') disarmAll(); submit('send'); });
 
   if (window.BLIHero) BLIHero.mount($('heroBox'), { onChange: function(){ disarmAll(); refresh(); } });
   loadSettings();
