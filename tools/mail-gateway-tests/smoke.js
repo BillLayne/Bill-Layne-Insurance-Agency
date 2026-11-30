@@ -20,10 +20,14 @@
  *   2. One customer's recipient and attachments never ride into the next email unnoticed.
  *   3. "Click again to draft anyway" works.
  *   4. The new address serves only the mail pages, under a policy that lets nothing else run.
- *   5. The old address passes visitors on and offers ONE click to carry the connection across.
+ *   5. The old address passes visitors on with their email, and carries NO saved key across
+ *      (after the key change whatever is saved there is dead). A setup link is checked with
+ *      its gateway before it is saved.
  *   6. Three keys: full (this page only), draft-only (every other tool), website (agency inbox).
  *   7. The optional hero image: one approved picture row, a flattened JPEG, never carried
  *      into the next customer's email.
+ *   8. A template's Send Now button (hand-off with intent "send") points the page at Send Now
+ *      and never sends by itself.
  */
 'use strict';
 const http = require('http');
@@ -46,7 +50,7 @@ const email = (who) => `<!-- SUBJECT: welcome ${who} -->\n<!doctype html><html><
 // an email shaped like the house templates: header row, hero banner row (class hero-pad), body row
 const bannerEmail = (who) => `<!-- SUBJECT: welcome ${who} -->\n<!doctype html><html><body><table width="600" class="container"><tr><td>HEADER LOGO</td></tr>\n<!-- SECTION 2 - HERO BANNER -->\n<tr><td class="hero-pad">Welcome, ${who}.</td></tr><tr><td>Body text</td></tr></table></body></html>`;
 const count = (text, part) => String(text || '').split(part).length - 1;
-const zLink = (who, to) => '#z=' + b64url(zlib.deflateRawSync(Buffer.from(JSON.stringify({ v: 1, name: 'Welcome - ' + who, subject: 'welcome ' + who, to: to, cc: '', html: email(who) }))));
+const zLink = (who, to, extra) => '#z=' + b64url(zlib.deflateRawSync(Buffer.from(JSON.stringify(Object.assign({ v: 1, name: 'Welcome - ' + who, subject: 'welcome ' + who, to: to, cc: '', html: email(who) }, extra || {})))));
 
 /* ---------- the mock gateway ---------- */
 const log = [];
@@ -121,6 +125,11 @@ function imageHost(route) {
   }
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/mock/down') {             // a gateway that answers with something that is not JSON
+      record('/mock/down', '{}');
+      res.writeHead(502, { 'content-type': 'text/html', 'access-control-allow-origin': '*' });
+      return res.end('<html>Bad gateway</html>');
+    }
     if (url.pathname.startsWith('/mock/')) {
       let body = '';
       req.on('data', c => { body += c; });
@@ -164,6 +173,8 @@ function imageHost(route) {
   const OLD_SITE = OLD_ORIGIN + '/mail-gateway/';
   const NEW_SITE = 'https://mail.billlayneinsurance.com';
   const GOOGLE = 'https://script.google.com/macros/s/TEST-BRIDGE/exec';
+  const GOOGLE_STRICT = 'https://script.google.com/macros/s/TEST-STRICT/exec';   // accepts only the keys in strictKeys
+  const DOWN = mockBase + '/mock/down';
   console.log('Mail Gateway smoke test - pages from ' + base + (process.env.MG_URL ? ' (the real Worker)' : ' (local copy, Worker rules)'));
 
   let browser;
@@ -198,6 +209,7 @@ function imageHost(route) {
     await ctx.route(/^https:\/\/img\.billlayneinsurance\.com\//, imageHost);
     await ctx.route(/^https:\/\/photos\.example\//, r => r.fulfill({ status: 200, contentType: 'image/jpeg', body: SMALL_JPEG }));
     await ctx.route(GOOGLE, r => { const j = record('/google', r.request().postData() || '{}'); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(mockAnswer('/mock/real', j)) }); });
+    await ctx.route(GOOGLE_STRICT, r => { const j = record('/google-strict', r.request().postData() || '{}'); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(mockAnswer('/mock/strict', j)) }); });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => { errors.push(e.message); pageErrors.push(e.message); });
@@ -267,6 +279,38 @@ function imageHost(route) {
       await t.ctx.close();
     }
     {
+      // 2026-11-30: Yes CHECKS the link with its gateway first. A key the gateway refuses is never saved.
+      for (const k of Object.keys(strictKeys)) delete strictKeys[k];
+      strictKeys['good-full-key-0009'] = 'full';
+      const t = await fresh({ url: STRICT, secret: 'good-full-key-0009' }); log.length = 0;
+      await t.open('', gwLink({ u: STRICT, s: 'dead-key-from-before' }));
+      let st = await state(t.page);
+      ok('a link with the same gateway and a different key asks first', /Same gateway address as now, with a different secret/.test(st.setupText) && !sent('/mock/strict').some(x => x.secret === 'dead-key-from-before'), st.setupText);
+      await t.page.click('#setupYes'); await t.page.waitForTimeout(800);
+      let s = await t.saved(); st = await state(t.page);
+      ok('Yes on a link whose key the gateway REFUSES saves nothing: the working connection stays', s.url === STRICT && s.secret === 'good-full-key-0009' && /did not accept the key/.test(st.setupText) && /was not changed/.test(st.setupText) && /ask-card show err/.test(st.setup), { s, st: st.setupText });
+      const dead = sent('/mock/strict').filter(x => x.secret === 'dead-key-from-before');
+      ok('...the refused key was used for ONE check and for nothing else', dead.length === 1 && dead[0].mode === 'ping', dead.map(x => x.mode));
+      await t.page.reload({ waitUntil: 'load' }); await t.page.waitForTimeout(800);
+      st = await state(t.page);
+      ok('...and after a reload the page is still connected with its own key', /connected/.test(st.badge) && (await t.saved()).secret === 'good-full-key-0009', st.badge);
+      await t.ctx.close();
+
+      const t2 = await fresh(null); log.length = 0;                 // a browser with nothing saved
+      await t2.open('', gwLink({ u: STRICT, s: 'dead-key-from-before' }));
+      await t2.page.click('#setupYes'); await t2.page.waitForTimeout(800);
+      s = await t2.saved(); st = await state(t2.page);
+      ok('...in a browser with nothing saved the refused link also saves nothing, and says to paste the current key', !s.url && !s.secret && /did not accept the key/.test(st.setupText) && /Gateway settings/.test(st.setupText), { s, st: st.setupText });
+      await t2.ctx.close();
+
+      const t3 = await fresh({ url: STRICT, secret: 'good-full-key-0009' }); log.length = 0;     // the gateway in the link cannot be read
+      await t3.open('', gwLink({ u: DOWN, s: 'some-key-for-a-gateway-that-is-down' }));
+      await t3.page.click('#setupYes'); await t3.page.waitForTimeout(900);
+      s = await t3.saved(); st = await state(t3.page);
+      ok('a link to a gateway that cannot be reached saves nothing either', s.url === STRICT && s.secret === 'good-full-key-0009' && /could not be reached/.test(st.setupText) && /was not changed/.test(st.setupText), { s, st: st.setupText });
+      await t3.ctx.close();
+    }
+    {
       const t = await fresh(SETTINGS); log.length = 0;
       await t.open('');
       await t.page.click('#toggleSettingsBtn');
@@ -285,7 +329,7 @@ function imageHost(route) {
         'https://script.google.com@evil.example/macros/s/abc/exec', 'https://script.google.com/macros/s/abc/exec?next=https://evil.example', 'https://script.google.com/macros/s/abc/dev',
         'https://script.google.com/macros/s/abc/exec/../x', 'https://docs.google.com/macros/s/abc/exec', 'javascript:alert(1)//script.google.com/macros/s/abc/exec', ''];
       ok('the address rule accepts the two Google web app forms and rejects look-alikes', good.every(u => re.test(u)) && bad.every(u => !re.test(u)), { good: good.map(u => re.test(u)), bad: bad.map(u => re.test(u)) });
-      for (const f of ['studio.js', 'receipt.js', 'gateway-client.js', 'moved.js']) {
+      for (const f of ['studio.js', 'receipt.js', 'gateway-client.js']) {      // moved.js no longer reads any saved address (see section 9)
         const same = new RegExp(/var GW_URL_RE = \/(.+)\/;/.exec(fs.readFileSync(path.join(DIR, f), 'utf8'))[1]).source === re.source;
         ok('...and ' + f + ' uses the same rule', same);
       }
@@ -453,7 +497,58 @@ function imageHost(route) {
       await t.ctx.close();
     }
     {
-      // a hand-off email and a setup link in one fragment (what the old address sends on the first visit)
+      // 2026-11-30: a template's "Send Now" button hands the email over with intent "send"
+      const hand = (page) => page.evaluate(() => ({ text: document.getElementById('handoff').textContent, wanted: document.getElementById('sendBtn').classList.contains('wanted'),
+        armed: document.getElementById('sendBtn').classList.contains('armed'), focus: (document.activeElement || {}).id || '' }));
+      const t = await fresh(SETTINGS); log.length = 0;               // cleared BEFORE the page opens: a send on arrival must show up
+      await t.open('', zLink('customer S', 'customer-s@example.invalid', { intent: 'send' }));
+      await t.page.waitForFunction(() => document.getElementById('htmlInput').value.includes('Welcome, customer S'));
+      await t.page.waitForTimeout(1300);                                 // longer than any timer on the page that could act by itself
+      let st = await state(t.page), v = await hand(t.page);
+      ok('a hand-off that asks to SEND loads the email and points at Send Now', st.to === 'customer-s@example.invalid' && /ready to send/.test(v.text) && /click Send Now/.test(v.text) && v.wanted, v);
+      ok('...but it sends NOTHING by itself and arms nothing', !log.some(x => x.mode === 'send' || x.mode === 'draft') && log.every(x => x.mode === 'ping') && !v.armed && /^\W*Send Now$/.test(st.send), { log: log.map(x => x.mode), send: st.send });
+      await t.page.click('#sendBtn'); await t.page.waitForTimeout(300);
+      st = await state(t.page);
+      ok('...the first click only arms, naming the recipient', /Click again to send to customer-s@example\.invalid/.test(st.send) && !log.some(x => x.mode === 'send'), st.send);
+      await t.page.click('#sendBtn'); await t.page.waitForTimeout(800);
+      const sends = log.filter(x => x.mode === 'send');
+      ok('...and the second click sends it, once, to that recipient', sends.length === 1 && sends[0].to === 'customer-s@example.invalid' && sends[0].html.includes('Welcome, customer S'), log.map(x => [x.mode, x.to]));
+      ok('...the pointer on Send Now is gone after it was used', !(await hand(t.page)).wanted);
+      await t.ctx.close();
+
+      const t2 = await fresh(SETTINGS); log.length = 0;
+      await t2.open('', zLink('customer T', '', { intent: 'send' }));
+      await t2.page.waitForFunction(() => document.getElementById('htmlInput').value.includes('Welcome, customer T'));
+      await t2.page.waitForTimeout(900);
+      v = await hand(t2.page);
+      ok('a send hand-off with no recipient asks for one and puts the cursor in To', /Type the customer/.test(v.text) && v.focus === 'toInput' && v.wanted, v);
+      await t2.page.click('#sendBtn'); await t2.page.waitForTimeout(300);
+      st = await state(t2.page);
+      ok('...and Send Now refuses until there is a recipient', /requires a customer email/.test(st.result) && !log.some(x => x.mode === 'send'), st.result);
+      for (const odd of ['SEND', 'send ', true, 1, { go: 'send' }, ['send']]) {
+        await t2.open('', zLink('customer U', 'customer-u@example.invalid', { intent: odd }));
+        await t2.page.waitForFunction(() => document.getElementById('htmlInput').value.includes('Welcome, customer U'));
+        await t2.page.waitForTimeout(500);
+        v = await hand(t2.page);
+        ok('an intent that is not exactly "send" (' + JSON.stringify(odd) + ') is an ordinary draft hand-off', /Create Gmail Draft/.test(v.text) && !/ready to send/.test(v.text) && !v.wanted, v);
+      }
+      ok('the sender page ran the send hand-offs without script errors', !t.errors.length && !t2.errors.length, t.errors.concat(t2.errors));
+      await t2.ctx.close();
+
+      const t3 = await fresh({ url: STRICT, secret: 'draft-only-key-0011' });      // a browser that may only draft
+      for (const k of Object.keys(strictKeys)) delete strictKeys[k];
+      strictKeys['draft-only-key-0011'] = 'draft';
+      log.length = 0;
+      await t3.open('', zLink('customer V', 'customer-v@example.invalid', { intent: 'send' }));
+      await t3.page.waitForFunction(() => document.getElementById('htmlInput').value.includes('Welcome, customer V'));
+      await t3.page.waitForTimeout(900);
+      await t3.page.click('#sendBtn'); await t3.page.waitForTimeout(400);
+      st = await state(t3.page);
+      ok('a send hand-off in a browser that holds only the draft-only key still cannot send', /draft-only key/.test(st.result) && !log.some(x => x.mode === 'send'), st.result);
+      await t3.ctx.close();
+    }
+    {
+      // a hand-off email and a setup link in one fragment (an old link made before the move)
       const t = await fresh(null); log.length = 0;
       await t.open('', zLink('customer F', 'customer-f@example.invalid') + '&gw=' + b64url(JSON.stringify({ u: REAL, s: 'dummy-secret-123' })));
       await t.page.waitForFunction(() => document.getElementById('htmlInput').value.includes('Welcome, customer F'));
@@ -679,46 +774,47 @@ function imageHost(route) {
       await t.ctx.close();
     }
 
-    /* ===== 9. the old address passes visitors on ===== */
+    /* ===== 9. the old address passes visitors on, and carries nothing ===== */
+    const readOld = async (page) => { await page.goto(OLD_ORIGIN + '/__read-' + Date.now(), { waitUntil: 'load' }); return page.evaluate(() => ({ url: localStorage.getItem('bliMailGateway.url'), secret: localStorage.getItem('bliMailGateway.secret') })); };
     {
       const t = await fresh(null); log.length = 0;
       await t.seedOn(OLD_ORIGIN, { url: GOOGLE, secret: 'old-site-key-0001' });
       await t.page.goto(OLD_SITE, { waitUntil: 'load' });
-      await t.page.waitForSelector('#movedCard');
-      let v = await t.page.evaluate(() => ({ title: document.title, host: location.hostname, sender: !!document.getElementById('draftBtn'), text: document.body.innerText }));
-      ok('old address + a saved connection: the page does not run, it shows "moved" with one button', v.host === 'www.billlayneinsurance.com' && !v.sender && /has moved/.test(v.title) && /Connect this browser and open it/.test(v.text), v);
-      ok('...and the old page used the key for nothing (no request left it)', !log.length, log);
-      await t.page.click('#movedConnect');
-      await t.page.waitForSelector('#setupYes');
-      v = await t.page.evaluate(() => ({ origin: location.origin, path: location.pathname, hash: location.hash, url: localStorage.getItem('bliMailGateway.url') }));
-      let st = await state(t.page);
-      ok('one click lands on the new address, which ASKS before saving', v.origin === NEW_SITE && v.path === '/' && !v.hash && !v.url && /No gateway is saved in this browser yet/.test(st.setupText) && !log.length, { v, setup: st.setupText });
-      await t.page.click('#setupYes'); await t.page.waitForTimeout(800);
-      const s = await t.saved(); st = await state(t.page);
-      ok('Yes: the new address is connected with the carried key', s.url === GOOGLE && s.secret === 'old-site-key-0001' && /connected/.test(st.badge) && sent('/google').some(x => x.mode === 'ping'), { s, badge: st.badge });
+      await t.page.waitForFunction(() => location.hostname === 'mail.billlayneinsurance.com' && !!document.getElementById('setupAsk'));
+      await t.page.waitForTimeout(700);
+      let v = await t.page.evaluate(() => ({ origin: location.origin, path: location.pathname, hash: location.hash, search: location.search, url: localStorage.getItem('bliMailGateway.url'), secret: localStorage.getItem('bliMailGateway.secret'),
+        text: document.getElementById('setupAsk').textContent, carryBtn: !!document.getElementById('carryFromOld'), movedCard: !!document.getElementById('movedCard'), title: document.title }));
+      ok('old address + a saved connection: passed straight on, no "moved" card, and NOTHING is carried', v.origin === NEW_SITE && v.path === '/' && !v.hash && !v.search.includes('gw') && !v.url && !v.secret && !v.movedCard && !/has moved/.test(v.title), v);
+      ok('...the old page used the saved key for nothing (no request left it)', !log.length, log);
+      ok('...the new page says it is not connected and how to connect, with no "bring it over" button', /not connected yet/.test(v.text) && /Copy setup link/.test(v.text) && /Gateway settings/.test(v.text) && !v.carryBtn && !/A setup link wants/.test(v.text), v.text);
+      const old = await readOld(t.page);
+      ok('...and what is saved at the old address stays there untouched (PDF Studio keeps its own key under those names)', old.url === GOOGLE && old.secret === 'old-site-key-0001', old);
 
-      await t.page.goto(OLD_SITE + 'studio.html?x=1', { waitUntil: 'load' });       // the connection was carried once: now it is a plain pass-on
+      await t.seedOn(NEW_SITE, { url: GOOGLE, secret: 'new-site-key-0001' });        // this browser is connected on the new address
+      await t.page.goto(OLD_SITE + 'studio.html?x=1', { waitUntil: 'load' });
       await t.page.waitForFunction(() => location.hostname === 'mail.billlayneinsurance.com' && !!document.getElementById('connBadge'));
-      await t.page.waitForTimeout(600);
-      v = await t.page.evaluate(() => ({ path: location.pathname, search: location.search, title: document.title, badge: document.getElementById('connBadge').textContent }));
-      ok('next visit to the old address goes straight through (Mail Studio, query kept, connected)', v.path === '/studio.html' && v.search === '?x=1' && /Mail Studio/.test(v.title) && /connected/.test(v.badge), v);
+      await t.page.waitForTimeout(700);
+      v = await t.page.evaluate(() => ({ path: location.pathname, search: location.search, title: document.title, badge: document.getElementById('connBadge').textContent, secret: localStorage.getItem('bliMailGateway.secret') }));
+      ok('a connected browser coming through the old address lands on Mail Studio, query kept, connected with its OWN key', v.path === '/studio.html' && v.search === '?x=1' && /Mail Studio/.test(v.title) && /connected/.test(v.badge) && v.secret === 'new-site-key-0001', v);
       ok('the bridge ran without script errors', !t.errors.length, t.errors);
       await t.ctx.close();
     }
     {
-      // first visit after the move arrives through a hand-off link (a launcher file, a template button)
+      // an email built before the move: its button still points at the old address. The new address is
+      // connected with the current key; the old address still holds the key from before the change.
       const t = await fresh(null); log.length = 0;
-      await t.seedOn(OLD_ORIGIN, { url: GOOGLE, secret: 'old-site-key-0002' });
-      await t.page.goto(OLD_SITE + zLink('customer H', 'customer-h@example.invalid'), { waitUntil: 'load' });
-      await t.page.waitForSelector('#movedCard');
-      await t.page.click('#movedConnect');
-      await t.page.waitForSelector('#setupYes');
-      await t.page.waitForFunction(() => document.getElementById('htmlInput').value.includes('Welcome, customer H'));
-      let st = await state(t.page);
-      ok('a hand-off email rides along with the carried connection', st.to === 'customer-h@example.invalid' && !(await t.page.evaluate(() => location.hash)), st.to);
-      await t.page.click('#setupYes'); await t.page.waitForTimeout(800);
-      st = await state(t.page);
-      ok('...and after Yes the email is still there, ready to draft', /connected/.test(st.badge) && st.to === 'customer-h@example.invalid', st.badge);
+      await t.seedOn(OLD_ORIGIN, { url: GOOGLE, secret: 'old-dead-key-0002' });
+      await t.seedOn(NEW_SITE, { url: GOOGLE, secret: 'new-good-key-0002' });
+      await t.page.goto(OLD_SITE + zLink('customer H', 'customer-h@example.invalid', { intent: 'send' }), { waitUntil: 'load' });
+      await t.page.waitForFunction(() => location.hostname === 'mail.billlayneinsurance.com' && !!document.getElementById('htmlInput') && document.getElementById('htmlInput').value.includes('Welcome, customer H'));
+      await t.page.waitForTimeout(900);
+      let st = await state(t.page); let s = await t.saved();
+      ok('an old hand-off link still loads its email on the new address, with no question about connections', st.to === 'customer-h@example.invalid' && !/show/.test(st.setup) && !(await t.page.evaluate(() => location.hash)), { to: st.to, setup: st.setupText });
+      ok('...the working key on the new address is untouched: the dead key from the old address never arrives', s.secret === 'new-good-key-0002' && /connected/.test(st.badge) && !log.some(x => x.secret === 'old-dead-key-0002'), { s, badge: st.badge });
+      await t.page.click('#sendBtn'); await t.page.waitForTimeout(300);
+      await t.page.click('#sendBtn'); await t.page.waitForTimeout(800);
+      const sends = log.filter(x => x.mode === 'send');
+      ok('...and it sends with the working key', sends.length === 1 && sends[0].secret === 'new-good-key-0002' && sends[0].to === 'customer-h@example.invalid', log.map(x => [x.mode, x.secret]));
       await t.ctx.close();
     }
     {
@@ -729,58 +825,43 @@ function imageHost(route) {
       let v = await t.page.evaluate(() => ({ path: location.pathname, first: document.getElementById('first').value, amount: document.getElementById('amount').value }));
       ok('old address with nothing saved: passed straight on, and a receipt prefill (#d=) survives the trip', v.path === '/receipt.html' && v.first === 'Carried' && v.amount === '50.00', v);
 
-      await t.seedOn(OLD_ORIGIN, { url: 'http://127.0.0.1:1/not-google', secret: 'x' });
-      await t.page.goto(OLD_SITE, { waitUntil: 'load' });
-      await t.page.waitForFunction(() => location.hostname === 'mail.billlayneinsurance.com' && !!document.getElementById('setupAsk'));
-      v = await t.page.evaluate(() => ({ text: document.getElementById('setupAsk').textContent, hash: location.hash, url: localStorage.getItem('bliMailGateway.url') }));
-      ok('a saved address that is not a Google script is never carried', /not connected yet/.test(v.text) && !/A setup link wants/.test(v.text) && !v.hash && !v.url, v);
-
       await t.seedOn(OLD_ORIGIN, { url: GOOGLE, secret: 'old-site-key-0003' });
-      await t.page.goto(OLD_SITE, { waitUntil: 'load' });
-      await t.page.waitForSelector('#movedSkip');
-      await t.page.click('#movedSkip');
+      await t.page.goto(OLD_SITE + '?carry=1', { waitUntil: 'load' });                 // the retired "bring my connection" request
       await t.page.waitForFunction(() => location.hostname === 'mail.billlayneinsurance.com' && !!document.getElementById('setupAsk'));
-      const sNew = await t.saved();
-      await t.page.goto(OLD_SITE, { waitUntil: 'load' });
-      const again = await t.page.waitForSelector('#movedCard', { timeout: 5000 }).then(() => true, () => false);
-      ok('"Open it without connecting" carries nothing, and the offer is still there next time', !sNew.url && again && !log.length, { sNew, again });
-      await t.ctx.close();
-    }
+      await t.page.waitForTimeout(600);
+      v = await t.page.evaluate(() => ({ search: location.search, hash: location.hash, url: localStorage.getItem('bliMailGateway.url'), text: document.getElementById('setupAsk').textContent }));
+      ok('the retired ?carry=1 request is dropped: straight on, nothing carried, nothing left in the address', !/carry/.test(v.search) && !v.hash && !v.url && /not connected yet/.test(v.text) && !log.length, v);
 
-    {
-      // a mistaken "No" (or a lost link) is not the end: the new page can ask the old one again
-      const t = await fresh(null); log.length = 0;
-      await t.seedOn(OLD_ORIGIN, { url: GOOGLE, secret: 'old-site-key-0004' });
-      await t.page.goto(OLD_SITE, { waitUntil: 'load' });
-      await t.page.waitForSelector('#movedConnect'); await t.page.click('#movedConnect');
-      await t.page.waitForSelector('#setupNo'); await t.page.click('#setupNo');            // the slip
-      await t.page.goto(OLD_SITE, { waitUntil: 'load' });                                    // the old address does not offer twice by itself
-      await t.page.waitForFunction(() => location.hostname === 'mail.billlayneinsurance.com' && !!document.getElementById('carryFromOld'));
-      let st = await state(t.page);
-      ok('after a mistaken No the new page says "not connected yet" and offers to bring the connection over', /not connected yet/.test(st.setupText) && !(await t.saved()).url, st.setupText);
-      await t.page.click('#carryFromOld');
-      await t.page.waitForSelector('#movedConnect');
-      await t.page.click('#movedConnect');
+      // a setup link made before the key change, opened at the old address: the new page asks, checks, and saves nothing
+      for (const k of Object.keys(strictKeys)) delete strictKeys[k];
+      strictKeys['current-full-key-0005'] = 'full';
+      await t.page.goto(OLD_SITE + gwLink({ u: GOOGLE_STRICT, s: 'key-from-before-the-change' }), { waitUntil: 'load' });
       await t.page.waitForSelector('#setupYes');
-      const v = await t.page.evaluate(() => ({ search: location.search, hash: location.hash }));
-      await t.page.click('#setupYes'); await t.page.waitForTimeout(800);
-      const s = await t.saved(); st = await state(t.page);
-      ok('...one click there makes the old address offer it again, and Yes connects', s.url === GOOGLE && s.secret === 'old-site-key-0004' && /connected/.test(st.badge) && !/carry=1/.test(v.search) && !v.hash, { s, v });
-      ok('...and the "not connected yet" note is gone', !/not connected yet/.test(st.setupText), st.setupText);
+      await t.page.click('#setupYes'); await t.page.waitForTimeout(900);
+      let s = await t.saved(), st = await state(t.page);
+      ok('an old setup link opened at the old address is asked about and checked on the new one: its dead key saves nothing', !s.url && !s.secret && /did not accept the key/.test(st.setupText), { s, st: st.setupText });
+      await t.page.goto(OLD_SITE + gwLink({ u: GOOGLE_STRICT, s: 'current-full-key-0005' }), { waitUntil: 'load' });
+      await t.page.waitForSelector('#setupYes');
+      await t.page.click('#setupYes'); await t.page.waitForTimeout(900);
+      s = await t.saved(); st = await state(t.page);
+      ok('...while a link with the CURRENT key connects', s.url === GOOGLE_STRICT && s.secret === 'current-full-key-0005' && /connected/.test(st.badge), { s, badge: st.badge });
+      await t.ctx.close();
 
-      const t2 = await fresh(null);       // nothing saved at the old address either: the request comes straight back
+      const t2 = await fresh(null);       // not connected: typing the settings by hand clears the note
       await t2.open('');
-      await t2.page.click('#carryFromOld');
-      await t2.page.waitForFunction(() => location.hostname === 'mail.billlayneinsurance.com' && !!document.getElementById('carryFromOld'));
-      const back = await t2.page.evaluate(() => ({ search: location.search, text: document.getElementById('setupAsk').textContent }));
-      ok('asking the old address when nothing is saved there comes straight back, with the request removed from the address', !/carry=1/.test(back.search) && /not connected yet/.test(back.text), back);
+      const before = await t2.page.evaluate(() => document.getElementById('setupAsk').textContent);
       await t2.page.evaluate(() => { document.getElementById('settingsCard').open = true; });
       await t2.page.fill('#gwUrl', GOOGLE);
       await t2.page.fill('#gwSecret', 'typed-by-hand-key');
       await t2.page.click('#saveSettings'); await t2.page.waitForTimeout(700);
       const after = await t2.page.evaluate(() => ({ text: document.getElementById('setupAsk').textContent, badge: document.getElementById('connBadge').textContent }));
-      ok('typing the settings in by hand clears the "not connected yet" note', !/not connected yet/.test(after.text) && /connected/.test(after.badge), after);
-      await t.ctx.close(); await t2.ctx.close();
+      ok('typing the settings in by hand clears the "not connected yet" note', /not connected yet/.test(before) && !/not connected yet/.test(after.text) && /connected/.test(after.badge), { before, after });
+      await t2.ctx.close();
+    }
+    {
+      // the bridge file itself: it must never read the saved key or build a link from it
+      const src = fs.readFileSync(path.join(DIR, 'moved.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+      ok('the old-address script never touches saved settings and never builds a setup link', !/localStorage|sessionStorage|gw=|btoa|secret/i.test(src), src.match(/localStorage|sessionStorage|gw=|btoa|secret/gi));
     }
 
     /* ===== 10. the optional hero image ===== */
