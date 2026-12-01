@@ -23,6 +23,9 @@
   const ICON_BASE = '/quote-shared/icons/quote-icon-';
   const ICONS = {
     homeYes: 'home-yes-45j7s3', homeNo: 'home-no-dsrf2a', yes: 'insured-yes-8pg2wf', no: 'insured-no-mk4ws4',
+    // 2026-12-01 new-style icons (same look as the auto form's cars)
+    own: 'home-own-b6r2tk', buying: 'home-buying-x9f4wm', rent: 'home-rent-q3h7dn', insYes: 'insured-yes-v5m8kc', insNo: 'insured-no-r2t6pz',
+    claimYes: 'claims-yes-n8d3qa', claimNo: 'claims-no-j4w7ue',
     alert: 'incidents-yes-5fcxmr', ok: 'incidents-no-5atrce', upload: 'decpage-upload-jskmdu', skip: 'decpage-skip-fw8c24',
     advise: 'coverage-not-sure-jmye8d', confirm: 'confirm-dbnygk', full: 'coverage-full-g66cfp'
   };
@@ -43,6 +46,7 @@
   const LL_RENTAL = ['Long-term rental', 'Short-term or vacation rental', 'Vacant or being renovated', 'Something else'];
   // Simple front-view drawings on the landlord building tiles (test page; same style as the mobile home drawings).
   const LL_ART = {
+    other: '<circle cx="48" cy="22" r="15" fill="#fff" stroke-dasharray="4 3.2"/><path d="M42.5 18.5 Q42.5 12.5 48 12.5 Q53.5 12.5 53.5 17.5 Q53.5 21 49.8 22.6 Q48 23.4 48 26.5" stroke-width="2.6"/><circle cx="48" cy="31.2" r="1.9" fill="#f5b921" stroke-width="1.4"/>',   // Something else (2026-12-01)
     single_family: '<path d="M28 22.500L48 10l20 12.500z" fill="#f5b921" stroke="none"/><path d="M32 22h32v16H32z"/><path d="M28 22.500L48 10l20 12.500"/><path d="M58 16.500V11h4v8"/><path d="M45 28h6v10h-6zM36 26h5v5h-5zM55 26h5v5h-5z"/>',
     condo: '<path d="M16 21.500L28 12l10 8 10-8 10 8 10-8 12 9.500z" fill="#f5b921" stroke="none"/><path d="M18 20v18h60V20"/><path d="M16 21.500L28 12l10 8 10-8 10 8 10-8 12 9.500"/><path d="M38 20v18M58 20v18"/><path d="M25.500 30h5v8h-5zM45.500 30h5v8h-5zM65.500 30h5v8h-5zM25.500 22.500h5v4h-5zM45.500 22.500h5v4h-5zM65.500 22.500h5v4h-5z"/>',
     duplex: '<path d="M17 22.500L48 10l31 12.500z" fill="#f5b921" stroke="none"/><path d="M20 22h56v16H20z"/><path d="M17 22.500L48 10l31 12.500"/><path d="M48 10v28" stroke-dasharray="3 3"/><path d="M38.500 28h5.500v10h-5.500zM52 28h5.500v10H52zM26 26h7v5h-7zM63 26h7v5h-7z"/>',
@@ -104,10 +108,11 @@
     metal: ROOF_SLOPE + `<path${THIN} d="M37.300 12L29.300 34M42.700 12L38.700 34M48 12v22M53.300 12l4 22M58.700 12l8 22"/>`,
     tile: ROOF_SLOPE + `<path${THIN} d="M28 19.300q2.500 3.400 5 0t5 0t5 0t5 0t5 0t5 0t5 0t5 0M24 26.700q3 3.400 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0M33 13q2.500 3 5 0t5 0t5 0t5 0t5 0t5 0"/>`,
     wood_shake: ROOF_SLOPE + `<path${THIN} d="M28 19h8v1.600h7V19h9v1.600h8V19h8M24 26.500h7v1.600h9v-1.600h8v1.600h10v-1.600h8v1.600h6M39 12v7M50 12v8M58 12v7M33 20v6.500M45 20.500v7M55 19v8.500M64 20v6.500M30 28v6M41 27v7M52 28v6M61 27v7M68 28v6"/>`,
-    flat: '<path d="M21 16h54v5H21z" fill="#f5b921" stroke="none"/><path d="M24 21h48v17H24z"/><path d="M21 16h54v5H21z"/><path d="M44 28h7v10h-7zM30 26h8v6h-8zM58 26h8v6h-8z"/><path d="M4 40H92" stroke="#8696ab" stroke-width="1.6"/>'
+    flat: '<path d="M14 20h68v7H14z" fill="#f5b921" stroke="none"/><path d="M14 20h68v7H14z"/><path d="M14 20v-3h68v3" stroke-width="1.6"/><path d="M20 27v11M76 27v11" stroke="#8696ab" stroke-width="1.6"/><path d="M4 40H92" stroke="#8696ab" stroke-width="1.6"/>'
   };
   const WALL = '<rect x="24" y="8" width="48" height="30" rx="3" fill="#f5b921" stroke="none"/><rect x="24" y="8" width="48" height="30" rx="3"/>';
   const WALL_ART = {
+    other: '<circle cx="48" cy="22" r="15" fill="#fff" stroke-dasharray="4 3.2"/><path d="M42.5 18.5 Q42.5 12.5 48 12.5 Q53.5 12.5 53.5 17.5 Q53.5 21 49.8 22.6 Q48 23.4 48 26.5" stroke-width="2.6"/><circle cx="48" cy="31.2" r="1.9" fill="#f5b921" stroke-width="1.4"/>',   // Something else (2026-12-01)
     frame: WALL + `<path${THIN} d="M24 18h48M24 28h48M44 13h14M30 23h13M54 33h11"/><circle${THIN} cx="35" cy="13" r="1.600"/><circle${THIN} cx="58" cy="23" r="1.600"/><circle${THIN} cx="41" cy="33" r="1.600"/>`,
     brick: WALL + `<path${THIN} d="M24 14h48M24 20h48M24 26h48M24 32h48M36 8v6M48 8v6M60 8v6M30 14v6M42 14v6M54 14v6M66 14v6M36 20v6M48 20v6M60 20v6M30 26v6M42 26v6M54 26v6M66 26v6M36 32v6M48 32v6M60 32v6"/>`,
     vinyl: WALL + `<path${THIN} d="M24 13h48M24 18h48M24 23h48M24 28h48M24 33h48"/>`
@@ -450,7 +455,7 @@
       case 'own': return `
         <h1 class="v2-heading">Do you own the home you want to insure?</h1>
         <p class="v2-sub">Tap an option to start. A licensed North Carolina team compares home insurance companies for you.</p>
-        ${tiles('own', [['yes', 'I own it', 'homeYes'], ['buying', 'I’m buying it', 'full'], ['renter', 'I rent', 'homeNo']], s.is_owner, 3)}`;
+        ${tiles('own', [['yes', 'I own it', 'own'], ['buying', 'I’m buying it', 'buying'], ['renter', 'I rent', 'rent']], s.is_owner, 3)}`;
 
       case 'renter': return `
         <h1 class="v2-heading">Renting? We have a shorter form for you.</h1>
@@ -572,7 +577,7 @@
       case 'insured': return `
         <h1 class="v2-heading">Is the home insured right now?</h1>
         <p class="v2-sub">Whether you have a policy now or are starting fresh, our team can help.</p>
-        ${tiles('insured', [['yes', 'Yes', 'yes'], ['no', 'No', 'no']], s.current_insurance, 2)}`;
+        ${tiles('insured', [['yes', 'Yes', 'insYes'], ['no', 'No', 'insNo']], s.current_insurance, 2)}`;
 
       case 'carrier': {
         const known = insurers.some(c => c.name === s.current_carrier);
@@ -621,7 +626,7 @@
       case 'claims': return `
         <h1 class="v2-heading">Any home insurance claims in the past 5 years?</h1>
         <p class="v2-sub">On this home or a home you owned before.</p>
-        ${tiles('claims', [['yes', 'Yes'], ['no', 'No']], s.previous_claims, 2, true)}
+        ${tiles('claims', [['yes', 'Yes', 'claimYes'], ['no', 'No', 'claimNo']], s.previous_claims, 2)}
         ${why('Past claims affect which companies can offer a policy. Knowing up front helps our team match you with the right ones.')}`;
 
       case 'contact': return `
@@ -700,7 +705,7 @@
           ? `Yes${s.current_carrier ? ' · ' + s.current_carrier : ''}${s.coverage_expiration ? ' · renews ' + s.coverage_expiration : ''}` : 'No', 'insured']);
         rows.push(
           ['Claims (5 years)', cap(s.previous_claims) + (s.previous_claims === 'yes' ? ' \u00b7 ' + (s.claim_details || 'details not given') : ''), 'claims'],
-          ['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}`, 'contact'],
+          ['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}${window.BLIContactPref && BLIContactPref.label(s.contact_method) ? ' · Reach me by: ' + BLIContactPref.label(s.contact_method) : ''}`, 'contact'],
           ['Coverage on the home', label(AMOUNTS, s.desired_dwelling_amount) || 'Help me decide', 'dwelling'],
           ['Deductible', label(DEDUCTIBLES, s.deductible) || 'Not answered', 'deductible'],
           ['Extras', EXTRAS.filter(([k]) => s[k]).map(x => x[1]).join(', ') || 'None', 'extras'],

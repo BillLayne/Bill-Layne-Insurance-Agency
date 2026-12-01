@@ -575,7 +575,7 @@
         const rows = [];
         s.vehicles.forEach((x, i) => rows.push([s.vehicles.length > 1 ? 'Vehicle ' + (i + 1) : 'Your ' + noun(x),
           [vName(x), label(TYPES, x.type), label(OWNED, x.ownership), TAGGABLE.includes(x.type) ? 'License tag for the road: ' + (x.road_tag || 'Not sure').toLowerCase() : '', label(USES, x.use), label(KEPT, x.storage_type)].filter(Boolean).join(' · '), 'veh:' + i]));
-        rows.push(['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}`, 'contact'], ['Home address', [s.address, s.city, 'NC', s.zip_code].filter(Boolean).join(', '), 'address']);
+        rows.push(['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}${window.BLIContactPref && BLIContactPref.label(s.contact_method) ? ' · Reach me by: ' + BLIContactPref.label(s.contact_method) : ''}`, 'contact'], ['Home address', [s.address, s.city, 'NC', s.zip_code].filter(Boolean).join(', '), 'address']);
         s.riders.forEach((x, i) => rows.push([s.riders.length > 1 ? 'Rider ' + (i + 1) : 'Rider',
           [rName(x, i), label(LICENSE, x.license_status), allOffroad() ? '' : label(ENDORSE.concat([[NA_ENDORSE, 'Endorsement not needed']]), x.endorsement), recordLine(x)].filter(Boolean).join(' · '), 'rid:' + i]));
         rows.push(['Insured now', s.currently_insured + (s.currently_insured === 'Yes' && s.carrier ? ' · ' + s.carrier : '') + (s.currently_insured === 'Yes' && s.expiration ? ' · ends ' + niceDate(s.expiration) : ''), 'ins'],

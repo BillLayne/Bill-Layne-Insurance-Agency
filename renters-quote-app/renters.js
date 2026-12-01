@@ -293,7 +293,7 @@
           ['Coverage starts', niceDate(s.effective_date), 'start'],
           ['Insured now', s.current_insurance + (s.current_insurance === 'Yes' && s.current_carrier ? ' · ' + s.current_carrier : ''), 'insured'],
           ['Claims (5 years)', s.previous_claims + (s.previous_claims === 'Yes' ? ' · ' + (s.claims_details || 'details not given') : ''), 'claims'],
-          ['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}`, 'contact'],
+          ['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}${window.BLIContactPref && BLIContactPref.label(s.contact_method) ? ' · Reach me by: ' + BLIContactPref.label(s.contact_method) : ''}`, 'contact'],
           ['Belongings', s.personal_property, 'belongings'],
           ['Liability', s.liability, 'liability'],
           ['Landlord requires it', s.landlord_requirement + (s.landlord_requirement === 'Yes' && s.lease_details ? ' · ' + s.lease_details : ''), 'landlord'],

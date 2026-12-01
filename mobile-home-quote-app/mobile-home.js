@@ -405,7 +405,7 @@
           ['Details', `Built ${s.year_built || 'not sure'} \u00b7 ${s.home_width && s.home_length ? s.home_width + ' x ' + s.home_length + ' ft (' + s.square_footage + ' sq ft)' : s.square_footage ? s.square_footage + ' sq ft' : 'size not sure'} \u00b7 roof ${s.roof_year || 'not sure'}`, 'details'],
           ['Insured now', label(YNS, s.current_insurance) + (s.current_insurance === 'yes' && s.current_carrier ? ' \u00b7 ' + s.current_carrier : '') + (s.current_insurance === 'yes' && s.coverage_expiration ? ' \u00b7 ends ' + niceDate(s.coverage_expiration) : ''), 'insured'],
           ['Claims (5 years)', label(YNS, s.previous_claims) + (s.previous_claims === 'yes' ? ' \u00b7 ' + (s.claims_details || 'details not given') : ''), 'claims'],
-          ['Contact', `${s.firstname} ${s.lastname} \u00b7 ${s.phone} \u00b7 ${s.email}`, 'contact'],
+          ['Contact', `${s.firstname} ${s.lastname} \u00b7 ${s.phone} \u00b7 ${s.email}${window.BLIContactPref && BLIContactPref.label(s.contact_method) ? ' · Reach me by: ' + BLIContactPref.label(s.contact_method) : ''}`, 'contact'],
           ['Coverage starts', s.effective_date ? niceDate(s.effective_date) : 'Not sure yet', 'start'],
           ['Coverage on the home', s.desired_dwelling_amount ? money(s.desired_dwelling_amount) : 'Help me decide', 'amount'],
           ['Claim payment', s.settlement || HELP_ME, 'settlement'],

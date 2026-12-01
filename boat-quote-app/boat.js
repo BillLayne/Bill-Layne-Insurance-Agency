@@ -652,7 +652,7 @@
         s.boats.forEach((x, i) => rows.push([many() ? 'Watercraft ' + (i + 1) : 'Your ' + noun(x),
           [bName(x), label(TYPES, x.type), MOTOR_V2 && x.motor_brand && x.motor_brand !== 'Not sure' ? x.motor_brand + ' motor' + (x.horsepower ? ', ' + x.horsepower + ' hp' : '') : '', x.value_label ? 'Worth: ' + x.value_label.toLowerCase() : (x.value ? 'Worth about ' + money(x.value) : ''), label(OWNED, x.ownership), label(USES, x.use), label(WATERS, x.waters),
             label(KEPT, x.storage_type) + (x.storage_place ? ' (' + x.storage_place + ')' : ''), 'Trailer: ' + (x.trailer || 'not sure').toLowerCase()].filter(Boolean).join(' · '), 'boat:' + i]));
-        rows.push(['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}`, 'contact'], ['Home address', [s.address, s.city, 'NC', s.zip_code].filter(Boolean).join(', '), 'address']);
+        rows.push(['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}${window.BLIContactPref && BLIContactPref.label(s.contact_method) ? ' · Reach me by: ' + BLIContactPref.label(s.contact_method) : ''}`, 'contact'], ['Home address', [s.address, s.city, 'NC', s.zip_code].filter(Boolean).join(', '), 'address']);
         s.operators.forEach((x, i) => rows.push([s.operators.length > 1 ? 'Operator ' + (i + 1) : 'Operator',
           [oName(x, i), label(LICENSE, x.license_status), label(OWN_YEARS, x.ownership_years), 'Safety course: ' + (x.training || 'not sure').toLowerCase(), recordLine(x)].filter(Boolean).join(' · '), 'op:' + i]));
         rows.push(['Insured now', s.currently_insured + (s.currently_insured === 'Yes' && s.carrier ? ' · ' + s.carrier : '') + (s.currently_insured === 'Yes' && s.expiration ? ' · ends ' + niceDate(s.expiration) : ''), 'ins'],
