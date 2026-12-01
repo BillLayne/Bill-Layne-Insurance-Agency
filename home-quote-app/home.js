@@ -174,7 +174,7 @@
     previous_claims: '', claim_details: '', firstname: '', lastname: '', phone: '', email: '', date_of_birth: '',
     desired_dwelling_amount: '', deductible: '', water_backup: false, jewelry_valuables: false, home_business: false,
     identity_theft: false, umbrella_interest: false, has_pool: '', liability_items: '', security_system: '', bundle_auto: '',
-    additional_notes: '', lookup: null, lookupUsed: false, fromLookup: {}
+    additional_notes: '', contact_method: 'text', lookup: null, lookupUsed: false, fromLookup: {}
   });
   let state = blank();
   let stepId = 'own';
@@ -681,6 +681,7 @@
         <p class="v2-sub">Recent updates, a new roof, questions, or the best time to reach you.</p>
         <div class="v2-col">
           ${s.current_insurance === 'yes' ? '' : uploadBox('Have photos or documents to share? (optional)')}
+          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="additional_notes">Notes</label><textarea id="additional_notes" class="v2-textarea">${esc(s.additional_notes)}</textarea></div>
           <button type="button" class="v2-btn-gold" id="hq-notes-next">Continue to review &rarr;</button>
         </div>`;
@@ -808,7 +809,7 @@
     const now = new Date();
     const conf = `HOME-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
     return {
-      form_type: 'home_insurance',
+      form_type: 'home_insurance', contact_method: window.BLIContactPref ? BLIContactPref.norm(s.contact_method) : '', 
       firstname: (TP + s.firstname).trim(), lastname: s.lastname, date_of_birth: s.date_of_birth, email: s.email, phone: s.phone,
       is_owner: LL ? 'LANDLORD - rental property' + (s.is_owner === 'buying' ? ' (BUYING IT)' : '') : s.is_owner, property_address: s.property_address, city: s.city, zip_code: s.zip_code,
       property_type: LL ? 'rental_property' + (s.property_type ? ' (' + s.property_type + ')' : '') : s.property_type, year_built: s.year_built, square_footage: s.square_footage, construction_type: s.construction_type,
@@ -1074,6 +1075,7 @@
     each('[data-yn]', b => b.addEventListener('click', () => { state[b.dataset.yn] = b.dataset.val; save(); const y = window.scrollY; render(); window.scrollTo(0, y); }));
     on('hq-house-next', () => { const b = $('hq-house-next'); if (b && !b.dataset.ready) { showErr('Please answer each question above with Yes or No.'); return; } next(); });
     const notes = $('additional_notes'); if (notes) notes.addEventListener('input', () => { state.additional_notes = notes.value; save(); });
+    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('additional_notes'); if (n) state.additional_notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
     on('hq-notes-next', next);
 
     on('hq-file-btn', () => $('hq-file').click()); on('hq-cam-btn', () => $('hq-cam').click());

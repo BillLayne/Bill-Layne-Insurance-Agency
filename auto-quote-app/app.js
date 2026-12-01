@@ -333,7 +333,7 @@
     od_stage: 'details',       // 'details' = the driver card, 'record' = that driver's own driving record screen               // which additional driver's details are open (-1 = none; the rest show as a short list)
     other_drivers: [],
     additional_notes: '',
-    contact_method: '',
+    contact_method: 'text',
     form_type: 'auto_insurance',
     cta_source: ctaSource
   });
@@ -681,7 +681,7 @@
     if (raw === 'text') return 'text';
     if (raw === 'call' || raw === 'phone') return 'phone';
     if (raw === 'email') return 'email';
-    return '';
+    return 'text'; // Text is pre-selected (Bill 2026-12-01); a blank or unknown value means text
   }
 
   function contactMethodLabel(val) {
@@ -2794,7 +2794,7 @@
             </div>
           ` : ''}
           <div class="v2-field">
-            <label>How would you like us to reach you? (optional)</label>
+            <label>How should we reach you about your quote?</label>
             <div class="v2-grid-3" style="margin:8px 0 0">
               ${prefOpts.map(p => `
                 <button type="button" class="v2-tile compact ${selectedContactMethod === p.val ? 'is-selected' : ''}" aria-pressed="${selectedContactMethod === p.val ? 'true' : 'false'}" data-contact-pref="${p.val}">
@@ -2802,6 +2802,7 @@
                 </button>
               `).join('')}
             </div>
+            ${selectedContactMethod === 'text' ? '<p class="v2-contact-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">We&rsquo;ll only text about your quote. Reply STOP anytime.</p>' : ''}
           </div>
           <div class="v2-field">
             <label for="additional_notes">Anything else we should know? (optional)</label>
@@ -3810,7 +3811,7 @@
     document.querySelectorAll('[data-contact-pref]').forEach(btn => {
       btn.addEventListener('click', () => {
         const picked = normalizeContactMethod(btn.dataset.contactPref);
-        state.contact_method = normalizeContactMethod(state.contact_method) === picked ? '' : picked;
+        state.contact_method = picked;
         saveSessionState();
         render();
       });

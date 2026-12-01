@@ -88,7 +88,7 @@
   const blank = () => ({ is_owner: '', home_style: '', property_address: '', city: '', zip_code: '', land_ownership: '', land_answered: false, occupancy: '',
     year_built: '', square_footage: '', home_width: '', home_length: '', size_mode: 'dims', roof_year: '', current_insurance: '', current_carrier: '', coverage_expiration: '',
     previous_claims: '', claims_details: '', firstname: '', lastname: '', phone: '', email: '', date_of_birth: '',
-    effective_date: '', start_choice: '', desired_dwelling_amount: '', amount_answered: false, settlement: '', other_structures: '', other_structures_value: '', personal_property: '', liability: '', deductible: '', bundle_auto: '', additional_notes: '' });
+    effective_date: '', start_choice: '', desired_dwelling_amount: '', amount_answered: false, settlement: '', other_structures: '', other_structures_value: '', personal_property: '', liability: '', deductible: '', bundle_auto: '', additional_notes: '', contact_method: 'text' });
   let state = blank(), stepId = 'own', history = ['own'];
   let sending = false, sendError = '', confirmation = '', contactDone = false, submitted = false, formStarted = false, editReturn = null;
   let helpEl = null, sheetEl = null, ownAmountOpen = false, ownContentsOpen = false;
@@ -383,11 +383,12 @@
           <button type="button" class="v2-tile compact ${s.deductible === 'not_sure' ? 'is-selected' : ''}" data-deductible="not_sure">Not sure, help me decide</button></div>`;
 
       case 'extras': return `
-        <h1 class="v2-heading">Last two things</h1>
-        <p class="v2-sub">Both are optional.</p>
+        <h1 class="v2-heading">Last few things</h1>
+        <p class="v2-sub">Pick how we should reach you. The rest is optional.</p>
         <div class="v2-group-block"><div class="v2-group-title">Would you like an auto quote too?</div><div class="v2-grid-2" style="margin-bottom:0">
           ${['yes', 'no'].map(v => `<button type="button" class="v2-tile compact ${s.bundle_auto === v ? 'is-selected' : ''}" aria-pressed="${s.bundle_auto === v}" data-bundle="${v}">${v === 'yes' ? 'Yes' : 'No'}</button>`).join('')}</div></div>
         <div class="v2-col">
+          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="additional_notes">Anything else we should know? (optional)</label><textarea id="additional_notes" class="v2-textarea" maxlength="1000">${esc(s.additional_notes)}</textarea></div>
           <button type="button" class="v2-btn-gold" id="mq-extras-next">Continue to review &rarr;</button>
         </div>`;
@@ -464,7 +465,7 @@
   function buildPayload() {
     const s = state;
     return {
-      form_type: 'mobile_home_insurance', cta_source: ctaSource,
+      form_type: 'mobile_home_insurance', cta_source: ctaSource, contact_method: window.BLIContactPref ? BLIContactPref.norm(s.contact_method) : '', 
       firstname: (TP + s.firstname).trim().slice(0, 60), lastname: s.lastname.slice(0, 60), date_of_birth: s.date_of_birth, phone: s.phone, email: s.email.slice(0, 120),
       is_owner: s.is_owner, property_address: s.property_address.slice(0, 160), city: s.city.slice(0, 80), zip_code: s.zip_code,
       home_style: s.home_style, year_built: s.year_built, occupancy: s.occupancy, land_ownership: s.land_ownership, square_footage: s.square_footage, dimensions: s.home_width && s.home_length ? s.home_width + ' x ' + s.home_length : '', roof_year: s.roof_year,
@@ -676,6 +677,7 @@
     });
     each('[data-bundle]', b => b.addEventListener('click', () => { state.bundle_auto = b.dataset.bundle; save(); const n = $('additional_notes'); if (n) state.additional_notes = n.value; const y = window.scrollY; render(); window.scrollTo(0, y); }));
     const notes = $('additional_notes'); if (notes) notes.addEventListener('input', () => { state.additional_notes = notes.value; save(); });
+    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('additional_notes'); if (n) state.additional_notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
     on('mq-extras-next', next);
     each('[data-edit]', b => b.addEventListener('click', () => { editReturn = 'review'; go(b.dataset.edit); }));
     on('mq-send', send);

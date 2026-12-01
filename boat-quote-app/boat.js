@@ -173,7 +173,7 @@
     violations: '', violation_details: '', accidents: '', accident_details: '', suspensions: '', suspension_details: '' });
   const blank = () => ({ boats: [blankB()], operators: [blankO()], firstname: '', lastname: '', phone: '', email: '', date_of_birth: '', address: '', city: '', zip_code: '',
     currently_insured: '', carrier: '', expiration: '', continuous: '', cancelled: '', cancellation_details: '',
-    effective_date: '', start_choice: '', coverage: '', liability_limits: '', deductible: '', gear: '', gear_value: '', bundles: [], notes: '' });
+    effective_date: '', start_choice: '', coverage: '', liability_limits: '', deductible: '', gear: '', gear_value: '', bundles: [], notes: '', contact_method: 'text' });
   let state = blank(), stepId = 'type:0', history = ['type:0'];
   let sending = false, sendError = '', confirmation = '', contactDone = false, submitted = false, formStarted = false;
   let editStack = [];   // { to, until }: jump to `to` after finishing step `until` (or after the very next step when `until` is not set)
@@ -634,11 +634,12 @@
         ${decideTile(s.gear)}`;
 
       case 'extras': return `
-        <h1 class="v2-heading">Last two things</h1>
-        <p class="v2-sub">Both are optional.</p>
+        <h1 class="v2-heading">Last few things</h1>
+        <p class="v2-sub">Pick how we should reach you. The rest is optional.</p>
         <div class="v2-group-block"><div class="v2-group-title">Would you like another quote too? Tap any that apply.</div><div class="v2-grid-3" style="margin-bottom:0">
           ${BUNDLES.map(b => `<button type="button" class="v2-tile compact ${s.bundles.includes(b) ? 'is-selected' : ''}" aria-pressed="${s.bundles.includes(b)}" data-bundle="${b}">${b}</button>`).join('')}</div></div>
         <div class="v2-col">
+          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="bq-notes">Anything else we should know? (optional)</label><textarea id="bq-notes" class="v2-textarea" maxlength="700">${esc(s.notes)}</textarea></div>
           <button type="button" class="v2-btn-gold" id="bq-extras-next">Continue to review &rarr;</button>
         </div>`;
@@ -712,7 +713,7 @@
     if (s.start_choice === 'none' || !s.effective_date) extraNotes.push('Start date: not sure yet. Today’s date was sent as a placeholder.');
     if (s.bundles.length > 1) extraNotes.push('Also wants quotes for: ' + s.bundles.join(', ') + '.');
     return {
-      form_type: 'boat_insurance', cta_source: ctaSource,
+      form_type: 'boat_insurance', cta_source: ctaSource, contact_method: window.BLIContactPref ? BLIContactPref.norm(s.contact_method) : '', 
       applicant: { firstname: (TP + s.firstname).trim().slice(0, 60), lastname: s.lastname.slice(0, 60), date_of_birth: s.date_of_birth, phone: s.phone, email: s.email.slice(0, 180),
         address: oneLine(s.address).slice(0, 180), city: oneLine(s.city).slice(0, 80), state: 'NC', zip_code: s.zip_code,
         effective_date: s.start_choice === 'none' || !s.effective_date ? todayIso() : s.effective_date },
@@ -1020,6 +1021,7 @@
     each('[data-bundle]', b => b.addEventListener('click', () => { const k = b.dataset.bundle, at = state.bundles.indexOf(k); if (at === -1) state.bundles.push(k); else state.bundles.splice(at, 1);
       const n = $('bq-notes'); if (n) state.notes = n.value; save(); rerender(); }));
     const notes = $('bq-notes'); if (notes) notes.addEventListener('input', () => { state.notes = notes.value; save(); });
+    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('bq-notes'); if (n) state.notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
     on('bq-extras-next', next);
 
     each('[data-edit]', b => b.addEventListener('click', () => {
