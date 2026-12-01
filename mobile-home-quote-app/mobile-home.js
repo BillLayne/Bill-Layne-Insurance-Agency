@@ -88,7 +88,7 @@
   const blank = () => ({ is_owner: '', home_style: '', property_address: '', city: '', zip_code: '', land_ownership: '', land_answered: false, occupancy: '',
     year_built: '', square_footage: '', home_width: '', home_length: '', size_mode: 'dims', roof_year: '', current_insurance: '', current_carrier: '', coverage_expiration: '',
     previous_claims: '', claims_details: '', firstname: '', lastname: '', phone: '', email: '', date_of_birth: '',
-    effective_date: '', start_choice: '', desired_dwelling_amount: '', amount_answered: false, settlement: '', other_structures: '', other_structures_value: '', personal_property: '', liability: '', deductible: '', bundle_auto: '', additional_notes: '', contact_method: 'text' });
+    effective_date: '', start_choice: '', desired_dwelling_amount: '', amount_answered: false, settlement: '', other_structures: '', other_structures_value: '', personal_property: '', liability: '', deductible: '', bundle_auto: '', additional_notes: '', contact_method: '' });
   let state = blank(), stepId = 'own', history = ['own'];
   let sending = false, sendError = '', confirmation = '', contactDone = false, submitted = false, formStarted = false, editReturn = null;
   let helpEl = null, sheetEl = null, ownAmountOpen = false, ownContentsOpen = false;
@@ -678,7 +678,7 @@
     each('[data-bundle]', b => b.addEventListener('click', () => { state.bundle_auto = b.dataset.bundle; save(); const n = $('additional_notes'); if (n) state.additional_notes = n.value; const y = window.scrollY; render(); window.scrollTo(0, y); }));
     const notes = $('additional_notes'); if (notes) notes.addEventListener('input', () => { state.additional_notes = notes.value; save(); });
     if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('additional_notes'); if (n) state.additional_notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
-    on('mq-extras-next', next);
+    on('mq-extras-next', () => { if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return; next(); });
     each('[data-edit]', b => b.addEventListener('click', () => { editReturn = 'review'; go(b.dataset.edit); }));
     on('mq-send', send);
   }

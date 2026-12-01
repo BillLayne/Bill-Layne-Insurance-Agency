@@ -333,7 +333,7 @@
     od_stage: 'details',       // 'details' = the driver card, 'record' = that driver's own driving record screen               // which additional driver's details are open (-1 = none; the rest show as a short list)
     other_drivers: [],
     additional_notes: '',
-    contact_method: 'text',
+    contact_method: '',
     form_type: 'auto_insurance',
     cta_source: ctaSource
   });
@@ -681,7 +681,7 @@
     if (raw === 'text') return 'text';
     if (raw === 'call' || raw === 'phone') return 'phone';
     if (raw === 'email') return 'email';
-    return 'text'; // Text is pre-selected (Bill 2026-12-01); a blank or unknown value means text
+    return ''; // nothing pre-selected: the customer picks (Bill 2026-12-01, "pick one")
   }
 
   function contactMethodLabel(val) {
@@ -2758,7 +2758,7 @@
       const isDecPath = state.usedDecShortcut;
       const selectedContactMethod = normalizeContactMethod(state.contact_method);
       const prefOpts = [
-        { val: 'text', label: 'Text', icon: iconHtml('contactText') },
+        { val: 'text', label: 'Text (fastest)', icon: iconHtml('contactText') },
         { val: 'phone', label: 'Call', icon: iconHtml('contactCall') },
         { val: 'email', label: 'Email', icon: iconHtml('contactEmail') }
       ];
@@ -2793,7 +2793,7 @@
               </div>` : ''}
             </div>
           ` : ''}
-          <div class="v2-field">
+          <div class="v2-field" id="cp-field">
             <label>How should we reach you about your quote?</label>
             <div class="v2-grid-3" style="margin:8px 0 0">
               ${prefOpts.map(p => `
@@ -2802,6 +2802,7 @@
                 </button>
               `).join('')}
             </div>
+            <div class="v2-field-err" id="cp-err" role="alert" hidden>Please pick Text, Call or Email.</div>
             ${selectedContactMethod === 'text' ? '<p class="v2-contact-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">We&rsquo;ll only text about your quote. Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.</p>' : ''}
           </div>
           <div class="v2-field">
@@ -3819,6 +3820,11 @@
     const s18 = document.getElementById('v2-step18-next');
     const s18Skip = document.getElementById('v2-step18-skip');
     const finishStep18 = async (skip) => {
+      if (!normalizeContactMethod(state.contact_method)) {
+        const cpErr = document.getElementById('cp-err'); if (cpErr) cpErr.hidden = false;
+        const cpField = document.getElementById('cp-field'); if (cpField) cpField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
       if (!skip && !state.usedDecShortcut) {
         let firstVinErrEl = null;
         state.vehicles.forEach((v, i) => {

@@ -174,7 +174,7 @@
     previous_claims: '', claim_details: '', firstname: '', lastname: '', phone: '', email: '', date_of_birth: '',
     desired_dwelling_amount: '', deductible: '', water_backup: false, jewelry_valuables: false, home_business: false,
     identity_theft: false, umbrella_interest: false, has_pool: '', liability_items: '', security_system: '', bundle_auto: '',
-    additional_notes: '', contact_method: 'text', lookup: null, lookupUsed: false, fromLookup: {}
+    additional_notes: '', contact_method: '', lookup: null, lookupUsed: false, fromLookup: {}
   });
   let state = blank();
   let stepId = 'own';
@@ -677,8 +677,8 @@
       }
 
       case 'notes': return `
-        <h1 class="v2-heading">Anything else we should know? (optional)</h1>
-        <p class="v2-sub">Recent updates, a new roof, questions, or the best time to reach you.</p>
+        <h1 class="v2-heading">Last few things</h1>
+        <p class="v2-sub">Pick how we should reach you. Notes are optional: recent updates, a new roof, questions, or the best time to reach you.</p>
         <div class="v2-col">
           ${s.current_insurance === 'yes' ? '' : uploadBox('Have photos or documents to share? (optional)')}
           ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
@@ -1076,7 +1076,7 @@
     on('hq-house-next', () => { const b = $('hq-house-next'); if (b && !b.dataset.ready) { showErr('Please answer each question above with Yes or No.'); return; } next(); });
     const notes = $('additional_notes'); if (notes) notes.addEventListener('input', () => { state.additional_notes = notes.value; save(); });
     if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('additional_notes'); if (n) state.additional_notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
-    on('hq-notes-next', next);
+    on('hq-notes-next', () => { if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return; next(); });
 
     on('hq-file-btn', () => $('hq-file').click()); on('hq-cam-btn', () => $('hq-cam').click());
     ['hq-file', 'hq-cam'].forEach(id => { const e = $(id); if (e) e.addEventListener('change', () => { addFiles(e.files); }); });

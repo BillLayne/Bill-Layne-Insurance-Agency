@@ -173,7 +173,7 @@
     violations: '', violation_details: '', accidents: '', accident_details: '', suspensions: '', suspension_details: '' });
   const blank = () => ({ boats: [blankB()], operators: [blankO()], firstname: '', lastname: '', phone: '', email: '', date_of_birth: '', address: '', city: '', zip_code: '',
     currently_insured: '', carrier: '', expiration: '', continuous: '', cancelled: '', cancellation_details: '',
-    effective_date: '', start_choice: '', coverage: '', liability_limits: '', deductible: '', gear: '', gear_value: '', bundles: [], notes: '', contact_method: 'text' });
+    effective_date: '', start_choice: '', coverage: '', liability_limits: '', deductible: '', gear: '', gear_value: '', bundles: [], notes: '', contact_method: '' });
   let state = blank(), stepId = 'type:0', history = ['type:0'];
   let sending = false, sendError = '', confirmation = '', contactDone = false, submitted = false, formStarted = false;
   let editStack = [];   // { to, until }: jump to `to` after finishing step `until` (or after the very next step when `until` is not set)
@@ -1022,7 +1022,7 @@
       const n = $('bq-notes'); if (n) state.notes = n.value; save(); rerender(); }));
     const notes = $('bq-notes'); if (notes) notes.addEventListener('input', () => { state.notes = notes.value; save(); });
     if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('bq-notes'); if (n) state.notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
-    on('bq-extras-next', next);
+    on('bq-extras-next', () => { if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return; next(); });
 
     each('[data-edit]', b => b.addEventListener('click', () => {
       const [k, n] = b.dataset.edit.split(':');
