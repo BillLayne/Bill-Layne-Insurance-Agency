@@ -18,7 +18,7 @@
         var on = cur === o[0];
         return '<button type="button" class="v2-tile compact' + (on ? ' is-selected' : '') + '" aria-pressed="' + on + '" data-contact-pref="' + o[0] + '"><span>' + o[1] + '</span></button>';
       }).join('') + '</div>' +
-      (cur === 'text' ? '<p class="v2-contact-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">We&rsquo;ll only text about your quote. Reply STOP anytime.</p>' : '') +
+      (cur === 'text' ? '<p class="v2-contact-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">We&rsquo;ll only text about your quote. Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.</p>' : '') +
       '</div>';
   }
   function bind(onPick) {

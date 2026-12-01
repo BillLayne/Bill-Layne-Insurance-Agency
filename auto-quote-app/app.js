@@ -2802,7 +2802,7 @@
                 </button>
               `).join('')}
             </div>
-            ${selectedContactMethod === 'text' ? '<p class="v2-contact-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">We&rsquo;ll only text about your quote. Reply STOP anytime.</p>' : ''}
+            ${selectedContactMethod === 'text' ? '<p class="v2-contact-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">We&rsquo;ll only text about your quote. Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.</p>' : ''}
           </div>
           <div class="v2-field">
             <label for="additional_notes">Anything else we should know? (optional)</label>
