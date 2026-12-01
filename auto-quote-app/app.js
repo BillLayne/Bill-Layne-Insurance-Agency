@@ -64,7 +64,8 @@
       { name: 'Tesla', logo: 'https://img.billlayneinsurance.com/i/2026/11/tesla-car-logo-128-cd2g6y.png', enabled: true, order: 10, showLabel: false },
       { name: 'Toyota', logo: 'https://img.billlayneinsurance.com/i/2026/11/toyota-car-logo-tight-ywdk47.png', enabled: true, order: 11, showLabel: false },
       { name: 'Mazda', logo: 'https://img.billlayneinsurance.com/i/2026/11/mazda-car-logo-128-8ju2yd.png', enabled: true, order: 12, showLabel: false },
-      { name: 'Ram', logo: '', enabled: true, order: 13, showLabel: true }
+      { name: 'Dodge', logo: '/quote-shared/makes/dodge-logo-2022-m7c3qe.svg', enabled: true, order: 13, wide: true, showLabel: false },
+      { name: 'Ram', logo: '/quote-shared/makes/ram-logo-wordmark-t4k8vn.svg', enabled: true, order: 14, wide: true, showLabel: false }
     ],
     currentInsurers: [
       { name: 'State Farm', logo: 'https://img.billlayneinsurance.com/i/2026/11/state-farm-insurance-logo-c4hm2m.png', enabled: true, order: 1, showLabel: false },
@@ -114,10 +115,9 @@
   };
 
   const FALLBACK_MAKES = {
-    tileMakes: ['Chevrolet', 'Ford', 'GMC', 'Honda', 'Hyundai', 'Jeep', 'Kia', 'Nissan', 'Subaru', 'Tesla', 'Toyota', 'Mazda', 'Ram'],
+    tileMakes: ['Chevrolet', 'Ford', 'GMC', 'Honda', 'Hyundai', 'Jeep', 'Kia', 'Nissan', 'Subaru', 'Tesla', 'Toyota', 'Mazda', 'Dodge', 'Ram'],
     dropdownOnlyMakes: [
-      'Acura', 'Alfa Romeo', 'Aston Martin', 'Audi', 'BMW', 'Buick', 'Cadillac', 'Chrysler', 'Dodge',
-      'Ferrari', 'FIAT', 'Genesis', 'HUMMER', 'Ineos', 'Infiniti', 'Isuzu', 'Jaguar', 'Lamborghini',
+      'Acura', 'Alfa Romeo', 'Aston Martin', 'Audi', 'BMW', 'Buick', 'Cadillac', 'Chrysler', 'Ferrari', 'FIAT', 'Genesis', 'HUMMER', 'Ineos', 'Infiniti', 'Isuzu', 'Jaguar', 'Lamborghini',
       'Land Rover', 'Lexus', 'Lincoln', 'Lotus', 'Lucid', 'Maserati', 'Mercedes-Benz', 'Mercury',
       'MINI', 'Mitsubishi', 'Oldsmobile', 'Plymouth', 'Polestar', 'Pontiac', 'Porsche', 'Rivian',
       'Saab', 'Saturn', 'Scion', 'Smart', 'Suzuki', 'Volkswagen', 'Volvo', 'Other'
