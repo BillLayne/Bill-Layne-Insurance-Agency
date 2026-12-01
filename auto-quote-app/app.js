@@ -45,10 +45,10 @@
   const FALLBACK_LOGOS = {
     representedAutoCarriers: [
       { name: 'Progressive', logo: 'https://img.billlayneinsurance.com/i/2026/08/progressive-logo-rpu5dp.png', enabled: true, order: 1 },
-      { name: 'Nationwide', logo: 'https://img.billlayneinsurance.com/i/2026/08/nationwide-logo-z3gbr8.png', enabled: true, order: 2 },
+      { name: 'Nationwide', logo: 'https://img.billlayneinsurance.com/cdn-cgi/image/trim=border,width=400,format=auto,quality=90/i/2026/11/nationwide-insurance-logo-j5zp2s.png', enabled: true, order: 2 },
       { name: 'Travelers', logo: 'https://img.billlayneinsurance.com/i/2026/08/travelers-logo-asd9r4.png', enabled: true, order: 3 },
       { name: 'National General', logo: 'https://img.billlayneinsurance.com/i/2026/08/national-general-logo-dpjsf3.png', enabled: true, order: 4 },
-      { name: 'The General', logo: 'https://img.billlayneinsurance.com/i/2026/10/the-general-insurance-logo-ttf8fj.png', enabled: true, order: 5 },
+      { name: 'The General', logo: 'https://img.billlayneinsurance.com/cdn-cgi/image/trim=border,width=400,format=auto,quality=90/i/2026/10/the-general-insurance-logo-ttf8fj.png', enabled: true, order: 5 },
       { name: 'Foremost', logo: 'https://img.billlayneinsurance.com/i/2026/08/foremost-logo-eh5sta.jpg', enabled: true, order: 6 }
     ],
     carMakes: [
