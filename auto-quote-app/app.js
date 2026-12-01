@@ -693,6 +693,12 @@
   }
 
   // "How should we reach you?" on the phone + email page (moved there 2026-12-01). Nothing pre-selected.
+  // Review page shows birth dates the way customers type them: MM/DD/YYYY.
+  function fmtDobUS(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    return m ? `${m[2]}/${m[3]}/${m[1]}` : (iso || 'N/A');
+  }
+
   function contactPrefHtml() {
     const selectedContactMethod = normalizeContactMethod(state.contact_method);
     const prefOpts = [
@@ -2859,8 +2865,8 @@
       rows.push(
         { label: 'Primary Driver Record', val: recordText(state.previous_claims, state.violations), edit: 'step_9' },
         { label: 'Own Home', val: state.homeowner === 'yes' ? 'Yes' : 'No', edit: FLOW2_ON ? 'step_16' : 'step_10' },
-        { label: 'Contact', val: `${state.firstname} ${state.lastname} · ${state.phone} · ${state.email}`, edit: 'step_11' },
-        { label: 'Primary Driver', val: `${state.driver_1_name || `${state.firstname} ${state.lastname}`.trim()} · DOB: ${state.driver_1_dob || 'N/A'} · ${capitalize(state.driver_1_marital)} · ${capitalize(state.driver_1_gender)}`, edit: 'step_12' },
+        { label: 'Contact', val: `${state.firstname} ${state.lastname} · ${state.phone} · ${state.email}${contactMethodLabel(state.contact_method) ? ` · Reach me by: ${contactMethodLabel(state.contact_method)}` : ''}`, edit: 'step_11' },
+        { label: 'Primary Driver', val: `${state.driver_1_name || `${state.firstname} ${state.lastname}`.trim()} · DOB: ${fmtDobUS(state.driver_1_dob)} · ${capitalize(state.driver_1_marital)} · ${capitalize(state.driver_1_gender)}`, edit: 'step_12' },
         perVehicle()
           ? { label: 'Coverage By Vehicle', val: state.vehicles.map((v, i) => `${i + 1}. ${escapeHtml(vehLabel(v, i))}: <strong>${escapeHtml(vehCovText(v))}</strong>`).join('<br>'), edit: 'step_13', rawHtml: true }
           : { label: 'Coverage Type', val: (covLabel(state.coverage_choice) || 'Not selected') + (isMultiCar() && state.coverage_choice ? ' (same on every vehicle)' : ''), edit: 'step_13' }
@@ -2881,14 +2887,14 @@
         state.other_drivers.forEach((d, idx) => {
           rows.push({
             label: `Additional Driver ${idx + 1}`,
-            val: `${d.name || 'Unnamed'} · DOB: ${d.dob || 'N/A'} · ${capitalize(d.marital)} · ${capitalize(d.gender)} · ${recordText(d.claims, d.violations)}`,
+            val: `${d.name || 'Unnamed'} · DOB: ${fmtDobUS(d.dob)} · ${capitalize(d.marital)} · ${capitalize(d.gender)} · ${recordText(d.claims, d.violations)}`,
             edit: 'step_17'
           });
         });
       } else {
         rows.push({ label: 'Other Household Drivers', val: 'None', edit: 'step_17' });
       }
-      rows.push({ label: 'Notes & Contact Preference', val: `${state.additional_notes || 'No notes'}${contactMethodLabel(state.contact_method) ? ` · Prefer: ${contactMethodLabel(state.contact_method)}` : ''}`, edit: 'step_18' });
+      rows.push({ label: 'Notes', val: state.additional_notes || 'No notes', edit: 'step_18' });
 
       body = `
         <h1 class="v2-heading">Review your quote request</h1>
