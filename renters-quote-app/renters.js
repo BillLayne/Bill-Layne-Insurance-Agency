@@ -251,6 +251,7 @@
           </div>
           <div class="v2-field"><label for="phone">Mobile phone</label><input id="phone" class="v2-input" type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.phone)}"></div>
           <div class="v2-field"><label for="email">Email</label><input id="email" class="v2-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" maxlength="180" value="${esc(s.email)}"></div>
+          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="dob-mm">Date of birth</label>${dateBoxes('dob', s.date_of_birth, 'Date of birth')}</div>
           ${ERR}
           <button type="button" class="v2-btn-gold" id="rq-contact-next">Next: your coverage &rarr;</button>
@@ -275,12 +276,11 @@
         ${tiles('landlord', [['Yes', 'Yes'], ['No', 'No'], ['Not sure yet', 'Not sure yet']], s.landlord_requirement, 3, true)}`;
 
       case 'extras': return `
-        <h1 class="v2-heading">Last few things</h1>
-        <p class="v2-sub">Pick how we should reach you. The rest is optional.</p>
+        <h1 class="v2-heading">Last two things</h1>
+        <p class="v2-sub">Both are optional.</p>
         <div class="v2-group-block"><div class="v2-group-title">Would you like an auto quote too?</div><div class="v2-grid-2" style="margin-bottom:0">
           ${['yes', 'no'].map(v => `<button type="button" class="v2-tile compact ${s.bundle_auto === v ? 'is-selected' : ''}" aria-pressed="${s.bundle_auto === v}" data-bundle="${v}"${RQ_ART_ON ? ` style="${RQ_ART_STYLE}"` : ''}>${RQ_ART_ON ? rqSvg(RQ_BUNDLE_ART[v]) : ''}<span>${v === 'yes' ? 'Yes' : 'No'}</span></button>`).join('')}</div></div>
         <div class="v2-col">
-          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="additional_notes">Anything else we should know? (optional)</label><textarea id="additional_notes" class="v2-textarea" maxlength="1000">${esc(s.additional_notes)}</textarea></div>
           <button type="button" class="v2-btn-gold" id="rq-extras-next">Continue to review &rarr;</button>
         </div>`;
@@ -494,12 +494,14 @@
       pick(b, () => { state.previous_claims = b.dataset.claims; state.claims_details = ''; });
     }));
     const ph = $('phone'); if (ph) ph.addEventListener('input', () => { ph.value = fmtPhone(ph.value); });
+    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; save(); });
     on('rq-contact-next', () => {
       state.firstname = val('firstname'); state.lastname = val('lastname'); state.phone = val('phone'); state.email = val('email');
       const dob = readDate('dob');
       if (!state.firstname || !state.lastname) { showErr('Please enter your first and last name.'); return; }
       if (!phoneOk(state.phone)) { showErr('Please check your phone number. Enter the 10 digits starting with the area code.'); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) { showErr('Please enter a valid email address.'); return; }
+      if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return;
       if (!dob || dob >= todayIso() || dob < '1900-01-01') { showErr('Please enter your date of birth as month, day and four-digit year.'); return; }
       state.date_of_birth = dob; contactDone = true; next();
     });
@@ -511,8 +513,7 @@
     }));
     each('[data-bundle]', b => b.addEventListener('click', () => { state.bundle_auto = b.dataset.bundle; save(); const n = $('additional_notes'); if (n) state.additional_notes = n.value; const y = window.scrollY; render(); window.scrollTo(0, y); }));
     const notes = $('additional_notes'); if (notes) notes.addEventListener('input', () => { state.additional_notes = notes.value; save(); });
-    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('additional_notes'); if (n) state.additional_notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
-    on('rq-extras-next', () => { if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return; next(); });
+    on('rq-extras-next', next);
     each('[data-edit]', b => b.addEventListener('click', () => { editReturn = 'review'; go(b.dataset.edit); }));
     on('rq-send', send);
   }

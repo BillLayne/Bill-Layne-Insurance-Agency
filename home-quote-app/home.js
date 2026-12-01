@@ -634,6 +634,7 @@
           </div>
           <div class="v2-field"><label for="phone">Mobile phone</label><input id="phone" class="v2-input" type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.phone)}"></div>
           <div class="v2-field"><label for="email">Email</label><input id="email" class="v2-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" value="${esc(s.email)}"></div>
+          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="dob-mm">Date of birth</label>${dateBoxes('dob', s.date_of_birth, 'Date of birth')}</div>
           ${ERR}
           <button type="button" class="v2-btn-gold" id="hq-contact-next">Next: your coverage &rarr;</button>
@@ -677,11 +678,10 @@
       }
 
       case 'notes': return `
-        <h1 class="v2-heading">Last few things</h1>
-        <p class="v2-sub">Pick how we should reach you. Notes are optional: recent updates, a new roof, questions, or the best time to reach you.</p>
+        <h1 class="v2-heading">Anything else we should know? (optional)</h1>
+        <p class="v2-sub">Recent updates, a new roof, questions, or the best time to reach you.</p>
         <div class="v2-col">
           ${s.current_insurance === 'yes' ? '' : uploadBox('Have photos or documents to share? (optional)')}
-          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="additional_notes">Notes</label><textarea id="additional_notes" class="v2-textarea">${esc(s.additional_notes)}</textarea></div>
           <button type="button" class="v2-btn-gold" id="hq-notes-next">Continue to review &rarr;</button>
         </div>`;
@@ -1059,12 +1059,14 @@
     }));
 
     const ph = $('phone'); if (ph) ph.addEventListener('input', () => { ph.value = fmtPhone(ph.value); });
+    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; save(); });
     on('hq-contact-next', () => {
       state.firstname = val('firstname'); state.lastname = val('lastname'); state.phone = val('phone'); state.email = val('email');
       const dob = readDate('dob', false);
       if (!state.firstname || !state.lastname) { showErr('Please enter your first and last name.'); return; }
       if (!phoneOk(state.phone)) { showErr('Please check your phone number. Enter the 10 digits starting with the area code.'); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) { showErr('Please enter a valid email address.'); return; }
+      if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return;
       if (!dob) { showErr('Please enter your date of birth as month, day and four-digit year.'); return; }
       state.date_of_birth = dob; contactDone = true; next();
     });
@@ -1075,8 +1077,7 @@
     each('[data-yn]', b => b.addEventListener('click', () => { state[b.dataset.yn] = b.dataset.val; save(); const y = window.scrollY; render(); window.scrollTo(0, y); }));
     on('hq-house-next', () => { const b = $('hq-house-next'); if (b && !b.dataset.ready) { showErr('Please answer each question above with Yes or No.'); return; } next(); });
     const notes = $('additional_notes'); if (notes) notes.addEventListener('input', () => { state.additional_notes = notes.value; save(); });
-    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('additional_notes'); if (n) state.additional_notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
-    on('hq-notes-next', () => { if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return; next(); });
+    on('hq-notes-next', next);
 
     on('hq-file-btn', () => $('hq-file').click()); on('hq-cam-btn', () => $('hq-cam').click());
     ['hq-file', 'hq-cam'].forEach(id => { const e = $(id); if (e) e.addEventListener('change', () => { addFiles(e.files); }); });

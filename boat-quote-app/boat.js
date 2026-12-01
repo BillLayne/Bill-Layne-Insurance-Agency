@@ -492,6 +492,7 @@
           </div>
           <div class="v2-field"><label for="phone">Mobile phone</label><input id="phone" class="v2-input" type="tel" inputmode="tel" autocomplete="tel" value="${esc(s.phone)}"></div>
           <div class="v2-field"><label for="email">Email</label><input id="email" class="v2-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" maxlength="180" value="${esc(s.email)}"></div>
+          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="dob-mm">Date of birth</label>${dateBoxes('dob', s.date_of_birth, 'Date of birth')}</div>
           ${ERR}
           <button type="button" class="v2-btn-gold" id="bq-contact-next">Continue &rarr;</button>
@@ -634,12 +635,11 @@
         ${decideTile(s.gear)}`;
 
       case 'extras': return `
-        <h1 class="v2-heading">Last few things</h1>
-        <p class="v2-sub">Pick how we should reach you. The rest is optional.</p>
+        <h1 class="v2-heading">Last two things</h1>
+        <p class="v2-sub">Both are optional.</p>
         <div class="v2-group-block"><div class="v2-group-title">Would you like another quote too? Tap any that apply.</div><div class="v2-grid-3" style="margin-bottom:0">
           ${BUNDLES.map(b => `<button type="button" class="v2-tile compact ${s.bundles.includes(b) ? 'is-selected' : ''}" aria-pressed="${s.bundles.includes(b)}" data-bundle="${b}">${b}</button>`).join('')}</div></div>
         <div class="v2-col">
-          ${window.BLIContactPref ? BLIContactPref.html(s.contact_method) : ''}
           <div class="v2-field"><label for="bq-notes">Anything else we should know? (optional)</label><textarea id="bq-notes" class="v2-textarea" maxlength="700">${esc(s.notes)}</textarea></div>
           <button type="button" class="v2-btn-gold" id="bq-extras-next">Continue to review &rarr;</button>
         </div>`;
@@ -979,12 +979,14 @@
     }));
 
     const ph = $('phone'); if (ph) ph.addEventListener('input', () => { ph.value = fmtPhone(ph.value); });
+    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; save(); });
     on('bq-contact-next', () => {
       state.firstname = oneLine(val('firstname')); state.lastname = oneLine(val('lastname')); state.phone = val('phone'); state.email = val('email');
       const dob = readDate('dob');
       if (!state.firstname || !state.lastname) { showErr('Please enter your first and last name.'); return; }
       if (!phoneOk(state.phone)) { showErr('Please check your phone number. Enter the 10 digits starting with the area code.'); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) { showErr('Please enter a valid email address.'); return; }
+      if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return;
       if (!dob || dob >= todayIso() || dob < '1900-01-01') { showErr('Please enter your date of birth as month, day and four-digit year.'); return; }
       state.date_of_birth = dob; contactDone = true; next();
     });
@@ -1021,8 +1023,7 @@
     each('[data-bundle]', b => b.addEventListener('click', () => { const k = b.dataset.bundle, at = state.bundles.indexOf(k); if (at === -1) state.bundles.push(k); else state.bundles.splice(at, 1);
       const n = $('bq-notes'); if (n) state.notes = n.value; save(); rerender(); }));
     const notes = $('bq-notes'); if (notes) notes.addEventListener('input', () => { state.notes = notes.value; save(); });
-    if (window.BLIContactPref) BLIContactPref.bind(v => { state.contact_method = v; const n = $('bq-notes'); if (n) state.notes = n.value; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
-    on('bq-extras-next', () => { if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return; next(); });
+    on('bq-extras-next', next);
 
     each('[data-edit]', b => b.addEventListener('click', () => {
       const [k, n] = b.dataset.edit.split(':');

@@ -1,9 +1,11 @@
 /* "How should we reach you?" for the quote forms.
    2026-12-01: Bill chose "pick one" - the customer must tap Text, Call or Email (nothing pre-selected),
    so the text opt-in is the customer's own choice. Text = confirmation text from (336) 827-9065 plus the
-   email; Call / Email = email only. Each form calls BLIContactPref.html(state.contact_method) on its last
-   step, BLIContactPref.bind(pick => ...) after render, BLIContactPref.check(state.contact_method) before
-   moving on, and sends contact_method in its payload. */
+   email; Call / Email = email only. The question sits on each form's phone + email page (moved there
+   2026-12-01 so it is next to the number it applies to). Each form calls BLIContactPref.html(state.contact_method)
+   under the email field, BLIContactPref.bind(pick => ...) after render (the tiles update in place, so typed
+   name/phone/email are never lost), BLIContactPref.check(state.contact_method) before moving on, and sends
+   contact_method in its payload. */
 (function () {
   var OPTS = [['text', 'Text', '(fastest)'], ['phone', 'Call', ''], ['email', 'Email', '']];
   var NOTE = 'We&rsquo;ll only text about your quote. Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.';
@@ -24,13 +26,23 @@
           (o[2] ? '<span style="font-size:12px;font-weight:600;opacity:.75">' + o[2] + '</span>' : '') + '</button>';
       }).join('') + '</div>' +
       '<div class="v2-field-err" id="cp-err" role="alert" hidden>Please pick Text, Call or Email.</div>' +
-      (cur === 'text' ? '<p class="v2-contact-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">' + NOTE + '</p>' : '') +
+      '<p class="v2-contact-note" id="cp-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4"' + (cur === 'text' ? '' : ' hidden') + '>' + NOTE + '</p>' +
       '</div>';
   }
   function bind(onPick) {
     var btns = document.querySelectorAll('[data-contact-pref]');
     for (var i = 0; i < btns.length; i++) {
-      btns[i].addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); onPick(norm(this.getAttribute('data-contact-pref'))); });
+      btns[i].addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var v = norm(this.getAttribute('data-contact-pref'));
+        for (var j = 0; j < btns.length; j++) {
+          var on = btns[j].getAttribute('data-contact-pref') === v;
+          btns[j].classList.toggle('is-selected', on); btns[j].setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
+        var note = document.getElementById('cp-note'); if (note) note.hidden = v !== 'text';
+        var err = document.getElementById('cp-err'); if (err) err.hidden = true;
+        onPick(v);
+      });
     }
   }
   function check(v) {

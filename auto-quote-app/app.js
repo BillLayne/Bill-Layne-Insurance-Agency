@@ -692,6 +692,30 @@
     return '';
   }
 
+  // "How should we reach you?" on the phone + email page (moved there 2026-12-01). Nothing pre-selected.
+  function contactPrefHtml() {
+    const selectedContactMethod = normalizeContactMethod(state.contact_method);
+    const prefOpts = [
+      { val: 'text', label: 'Text (fastest)', icon: iconHtml('contactText') },
+      { val: 'phone', label: 'Call', icon: iconHtml('contactCall') },
+      { val: 'email', label: 'Email', icon: iconHtml('contactEmail') }
+    ];
+    return `
+          <div class="v2-field" id="cp-field">
+            <label>How should we reach you about your quote?</label>
+            <div class="v2-grid-3" style="margin:8px 0 0">
+              ${prefOpts.map(p => `
+                <button type="button" class="v2-tile compact ${selectedContactMethod === p.val ? 'is-selected' : ''}" aria-pressed="${selectedContactMethod === p.val ? 'true' : 'false'}" data-contact-pref="${p.val}">
+                  ${p.icon}<span>${p.label}</span>
+                </button>
+              `).join('')}
+            </div>
+            <div class="v2-field-err" id="cp-err" role="alert" hidden>Please pick Text, Call or Email.</div>
+            <p class="v2-contact-note" id="cp-note" ${selectedContactMethod === 'text' ? '' : 'hidden'} style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">We&rsquo;ll only text about your quote. Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.</p>
+          </div>
+    `;
+  }
+
   function buildLivePayload() {
     const confNum = lastConfirmationNumber || makeConfirmationNumber();
     lastConfirmationNumber = confNum;
@@ -2297,6 +2321,7 @@
             <input id="email" name="email" class="v2-input" type="email" inputmode="email" autocomplete="email" enterkeyhint="go" value="${escapeHtml(state.email)}">
             <div id="email-err" class="v2-field-err" role="alert" hidden></div>
           </div>
+          ${contactPrefHtml()}
           ${isDecContact ? `<div class="v2-field">
             <label for="dec-dob-mm">Your date of birth</label>
             ${renderDateBoxes('dec-dob', state.driver_1_dob, 'Date of birth')}
@@ -2756,18 +2781,12 @@
     // STEP 18: VIN & Registration Photo (normal path) OR Notes only (declarations shortcut)
     else if (currentStepId === 'step_18') {
       const isDecPath = state.usedDecShortcut;
-      const selectedContactMethod = normalizeContactMethod(state.contact_method);
-      const prefOpts = [
-        { val: 'text', label: 'Text (fastest)', icon: iconHtml('contactText') },
-        { val: 'phone', label: 'Call', icon: iconHtml('contactCall') },
-        { val: 'email', label: 'Email', icon: iconHtml('contactEmail') }
-      ];
       const vinCount = state.vehicles.filter(v => v && v.vin).length;
       const vinOpen = vinBoxesOpen || vinCount > 0;
       const manyCars = state.vehicles.length > 1;
       body = `
         <h1 class="v2-heading">${isDecPath ? 'Anything else we should know?' : 'Add a photo or VIN (optional)'}</h1>
-        <p class="v2-sub">${isDecPath ? 'Optional — add any questions, extra vehicles, or how you prefer we reach you.' : 'Nothing handy? Skip it. Our team can usually look it up.'}</p>
+        <p class="v2-sub">${isDecPath ? 'Optional — add any questions or extra vehicles.' : 'Nothing handy? Skip it. Our team can usually look it up.'}</p>
         <div class="v2-col">
           ${!isDecPath && THANKS2_ON ? `
             <button type="button" class="v2-tile compact" id="v2-step18-skip-top" style="width:100%;min-height:56px"><span>I don&rsquo;t have it handy. Skip this step &rarr;</span></button>
@@ -2793,18 +2812,6 @@
               </div>` : ''}
             </div>
           ` : ''}
-          <div class="v2-field" id="cp-field">
-            <label>How should we reach you about your quote?</label>
-            <div class="v2-grid-3" style="margin:8px 0 0">
-              ${prefOpts.map(p => `
-                <button type="button" class="v2-tile compact ${selectedContactMethod === p.val ? 'is-selected' : ''}" aria-pressed="${selectedContactMethod === p.val ? 'true' : 'false'}" data-contact-pref="${p.val}">
-                  ${p.icon}<span>${p.label}</span>
-                </button>
-              `).join('')}
-            </div>
-            <div class="v2-field-err" id="cp-err" role="alert" hidden>Please pick Text, Call or Email.</div>
-            ${selectedContactMethod === 'text' ? '<p class="v2-contact-note" style="margin:8px 0 0;font-size:14px;font-weight:600;color:#475569;line-height:1.4">We&rsquo;ll only text about your quote. Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.</p>' : ''}
-          </div>
           <div class="v2-field">
             <label for="additional_notes">Anything else we should know? (optional)</label>
             <textarea id="additional_notes" name="additional_notes" class="v2-textarea">${escapeHtml(state.additional_notes)}</textarea>
@@ -3368,6 +3375,11 @@
           showFieldError('email', 'Please enter a valid email address.');
           return;
         }
+        if (!normalizeContactMethod(state.contact_method)) {
+          const cpErr = document.getElementById('cp-err'); if (cpErr) cpErr.hidden = false;
+          const cpField = document.getElementById('cp-field'); if (cpField) cpField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
         state.firstname = fn;
         state.lastname = ln;
         state.phone = ph;
@@ -3810,21 +3822,19 @@
       });
     }
     document.querySelectorAll('[data-contact-pref]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
         const picked = normalizeContactMethod(btn.dataset.contactPref);
         state.contact_method = picked;
+        document.querySelectorAll('[data-contact-pref]').forEach(b => { const on = b.dataset.contactPref === picked; b.classList.toggle('is-selected', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+        const note = document.getElementById('cp-note'); if (note) note.hidden = picked !== 'text';
+        const err = document.getElementById('cp-err'); if (err) err.hidden = true;
         saveSessionState();
-        render();
       });
     });
     const s18 = document.getElementById('v2-step18-next');
     const s18Skip = document.getElementById('v2-step18-skip');
     const finishStep18 = async (skip) => {
-      if (!normalizeContactMethod(state.contact_method)) {
-        const cpErr = document.getElementById('cp-err'); if (cpErr) cpErr.hidden = false;
-        const cpField = document.getElementById('cp-field'); if (cpField) cpField.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
-      }
       if (!skip && !state.usedDecShortcut) {
         let firstVinErrEl = null;
         state.vehicles.forEach((v, i) => {
