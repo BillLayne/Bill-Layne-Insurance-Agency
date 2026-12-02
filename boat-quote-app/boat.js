@@ -16,7 +16,7 @@
   const MAX_BOATS = 3, MAX_OPERATORS = 4;
 
   const ICON_BASE = '/quote-shared/icons/quote-icon-';
-  const ICONS = { yes: 'insured-yes-8pg2wf', no: 'insured-no-mk4ws4', advise: 'coverage-not-sure-jmye8d', confirm: 'confirm-dbnygk' };
+  const ICONS = { yes: 'insured-yes-v5m8kc', no: 'insured-no-r2t6pz', advise: 'coverage-not-sure-q9d2hx', confirm: 'confirm-dbnygk' };
   const icon = n => `<img src="${ICON_BASE}${ICONS[n]}.svg" alt="" class="v2-tile-icon" width="48" height="48" onerror="this.remove()">`;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
