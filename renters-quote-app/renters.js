@@ -318,8 +318,9 @@
 
       case 'done': return `
         <div class="v2-final-icon" aria-hidden="true">${icon('confirm')}</div>
-        <h1 class="v2-heading">A licensed North Carolina agent is comparing renters insurance for you. We will send your prices by text or email within one business day.</h1>
+        ${TY() ? TY().hero(s.firstname, `A licensed North Carolina agent is comparing renters insurance for you. We will send your prices by text or email within one business day.`) : `<h1 class="v2-heading">A licensed North Carolina agent is comparing renters insurance for you. We will send your prices by text or email within one business day.</h1>`}
         ${s.email ? `<p class="v2-final-confirm-email">A confirmation email is on its way to <strong>${esc(s.email)}</strong>.</p>` : ''}
+        ${TY() ? TY().textComing(s.contact_method) : ''}
         ${HANDY_ON ? UP.failNote() : ''}<p class="v2-sub">Request reference: <strong>${esc(confirmation)}</strong>. Have a question right now? Call us or text us below.</p>
         ${TY() ? TY().next() : ''}
         <div class="v2-final-actions">
@@ -327,6 +328,8 @@
           <a class="v2-btn-navy" href="sms:+13368279065" data-source="renters_v2_final_text">Text (336) 827-9065</a>
         </div>
         ${TY() ? TY().save('renters_v2') : ''}
+        ${TY() ? TY().decCard('renters_v2', usedDec()) : ''}
+        ${TY() ? TY().bundle('other', 'renters_v2', s.bundle_auto === 'yes') : ''}
         ${s.bundle_auto === 'yes' ? `<div class="hq-offer"><strong>You asked for an auto quote too.</strong><p>It takes a few minutes.</p>
           <a class="v2-btn-outline" style="width:100%" href="/auto-quote?src=renters_quote_done" data-source="renters_quote_done_auto">Start my auto quote &rarr;</a></div>` : ''}`;
     }

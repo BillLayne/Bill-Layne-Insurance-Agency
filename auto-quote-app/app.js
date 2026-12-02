@@ -2974,8 +2974,9 @@
         <div class="v2-final-icon" aria-hidden="true">
           ${iconHtml('confirmCheck')}
         </div>
-        <h1 class="v2-heading">A licensed North Carolina agent is comparing six carriers for you. We will send your prices by text or email within one business day.</h1>
+        ${window.BLI_THANKS && BLI_THANKS.hero ? BLI_THANKS.hero(state.firstname, 'A licensed North Carolina agent is comparing six carriers for you. We will send your prices by text or email within one business day.') : `<h1 class="v2-heading">A licensed North Carolina agent is comparing six carriers for you. We will send your prices by text or email within one business day.</h1>`}
         ${state.email ? `<p class="v2-final-confirm-email">A confirmation email is on its way to <strong>${escapeHtml(state.email)}</strong>.</p>` : ''}
+        ${window.BLI_THANKS && BLI_THANKS.textComing ? BLI_THANKS.textComing(state.contact_method) : ''}
         <p class="v2-sub">${prefLine ? prefLine.trim() + ' ' : ''}Request reference: <strong>${escapeHtml(lastConfirmationNumber)}</strong>. Have a question right now? Call us or text us below.</p>
         ${uploadWarnHtml}
         ${THANKS2_ON ? `<div class="v2-next-box" style="max-width:620px;margin:0 auto 18px;padding:14px 16px;border:1.5px solid #d5dce6;border-radius:16px;background:#fff;text-align:left">
@@ -2995,6 +2996,8 @@
           <a class="v2-btn-outline" style="width:100%" href="${VCARD_URL}" data-source="auto_v2_final_save_contact">Save our number to your contacts</a>
           <p style="margin:8px 0 0;font-size:14.5px;color:#5b6b80">So you know it is us when we call or text.</p>
         </div>` : ''}
+        ${window.BLI_THANKS && BLI_THANKS.decCard ? BLI_THANKS.decCard('auto_v2', !!state.usedDecShortcut || uploadedFiles.length > 0 || uploadRetrySuccess) : ''}
+        ${window.BLI_THANKS && BLI_THANKS.bundle ? BLI_THANKS.bundle('auto', 'auto_v2', HOME_OFFER && state.homeowner === 'yes') : ''}
         ${HOME_OFFER && state.homeowner === 'yes' ? `
           <div class="v2-home-offer">
             <strong>You own your home. Want a home quote too?</strong>

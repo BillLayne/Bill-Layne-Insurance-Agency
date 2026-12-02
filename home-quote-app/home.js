@@ -738,8 +738,9 @@
 
       case 'done': return `
         <div class="v2-final-icon" aria-hidden="true">${icon('confirm')}</div>
-        <h1 class="v2-heading">A licensed North Carolina agent is comparing home insurance companies for you. We will send your prices by text or email within one business day.</h1>
+        ${TY() ? TY().hero(s.firstname, `A licensed North Carolina agent is comparing home insurance companies for you. We will send your prices by text or email within one business day.`) : `<h1 class="v2-heading">A licensed North Carolina agent is comparing home insurance companies for you. We will send your prices by text or email within one business day.</h1>`}
         ${s.email ? `<p class="v2-final-confirm-email">A confirmation email is on its way to <strong>${esc(s.email)}</strong>.</p>` : ''}
+        ${TY() ? TY().textComing(s.contact_method) : ''}
         <p class="v2-sub">Request reference: <strong>${esc(confirmation)}</strong>. Have a question right now? Call us or text us below.</p>
         ${uploadFailed ? '<div class="v2-upload-warn" role="alert"><div class="v2-upload-warn-title">Your quote request was received, but your files did not upload.</div>Please text a photo to (336) 827-9065 or reply to your confirmation email with the file.</div>' : ''}
         ${TY() ? TY().next() : ''}
@@ -748,6 +749,8 @@
           <a class="v2-btn-navy" href="sms:+13368279065" data-source="home_v2_final_text">Text (336) 827-9065</a>
         </div>
         ${TY() ? TY().save('home_v2') : ''}
+        ${TY() ? TY().decCard('home_v2', usedDec()) : ''}
+        ${TY() ? TY().bundle('other', 'home_v2', s.bundle_auto === 'yes') : ''}
         ${s.bundle_auto === 'yes' ? `<div class="hq-offer"><strong>You asked for an auto quote too.</strong><p>It takes a few minutes and your contact details carry over.</p>
           <a class="v2-btn-outline" style="width:100%" href="/auto-quote?src=home_quote_done" data-source="home_quote_done_auto">Start my auto quote &rarr;</a></div>` : ''}`;
     }

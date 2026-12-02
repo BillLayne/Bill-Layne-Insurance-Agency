@@ -604,8 +604,9 @@
 
       case 'done': return `
         <div class="v2-final-icon" aria-hidden="true">${icon('confirm')}</div>
-        <h1 class="v2-heading">A licensed North Carolina agent is comparing insurance for your ${s.vehicles.length > 1 ? 'vehicles' : noun(s.vehicles[0])}. We will send your prices by text or email within one business day.</h1>
+        ${TY() ? TY().hero(s.firstname, `A licensed North Carolina agent is comparing insurance for your ${s.vehicles.length > 1 ? 'vehicles' : noun(s.vehicles[0])}. We will send your prices by text or email within one business day.`) : `<h1 class="v2-heading">A licensed North Carolina agent is comparing insurance for your ${s.vehicles.length > 1 ? 'vehicles' : noun(s.vehicles[0])}. We will send your prices by text or email within one business day.</h1>`}
         ${s.email ? `<p class="v2-final-confirm-email">A confirmation email is on its way to <strong>${esc(s.email)}</strong>.</p>` : ''}
+        ${TY() ? TY().textComing(s.contact_method) : ''}
         ${HANDY_ON ? UP.failNote() : ''}<p class="v2-sub">Request reference: <strong>${esc(confirmation)}</strong>. Have a question right now? Call us or text us below.</p>
         ${TY() ? TY().next() : ''}
         <div class="v2-final-actions">
@@ -613,6 +614,8 @@
           <a class="v2-btn-navy" href="sms:+13368279065" data-source="motorcycle_v2_final_text">Text (336) 827-9065</a>
         </div>
         ${TY() ? TY().save('motorcycle_v2') : ''}
+        ${TY() ? TY().decCard('motorcycle_v2', usedDec()) : ''}
+        ${TY() ? TY().bundle('other', 'motorcycle_v2', s.bundles.includes('Auto')) : ''}
         ${s.bundles.length ? `<div class="hq-offer"><strong>You asked for ${s.bundles.length > 1 ? 'other quotes' : (s.bundles[0] === 'Auto' ? 'an auto' : 'a ' + s.bundles[0].toLowerCase()) + ' quote'} too.</strong><p>Each one takes a few minutes.</p>
           ${s.bundles.map(b => `<a class="v2-btn-outline" style="width:100%;margin-top:8px" href="/${b.toLowerCase()}-quote?src=motorcycle_quote_done" data-source="motorcycle_quote_done_${b.toLowerCase()}">Start my ${b.toLowerCase()} quote &rarr;</a>`).join('')}</div>` : ''}`;
     }
