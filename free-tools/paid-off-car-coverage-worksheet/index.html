@@ -270,6 +270,23 @@
     .cov-card figcaption{padding:12px 16px 16px;font-size:14.5px;color:var(--body)}
     .cov-card strong{display:block;margin-bottom:2px;font-family:'Outfit',sans-serif;font-size:17px;color:var(--navy)}
     @media (max-width:600px){.need-card{grid-template-columns:120px 1fr}.need-card div{padding:12px 14px}.cov-cards{grid-template-columns:1fr}}
+
+    .vf{margin:0 0 18px;padding:16px;background:#fff;border:1px solid var(--card-line);border-left:4px solid var(--gold);border-radius:14px}
+    .vf-title{margin:0 0 2px;font-family:'Outfit',sans-serif;font-size:17px;font-weight:800;color:var(--navy)}
+    .vf-sub{margin:0 0 12px;font-size:13.5px;color:var(--muted)}
+    .vf-grid{display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr);gap:10px}
+    .vf-grid .field{gap:4px}
+    .vf input[type="text"]{width:100%;min-height:46px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:10px;background:#fff;font-family:inherit;font-size:16px;font-weight:700;color:var(--navy)}
+    .vf input[type="text"]:focus{outline:2px solid var(--blue);border-color:var(--blue)}
+    .vf-other{margin-top:8px}
+    .vf-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:12px}
+    .vf-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 18px;background:var(--navy);border-radius:10px;color:#fff;font-weight:800;font-size:15px;text-decoration:none}
+    .vf-btn:hover{background:var(--royal)}
+    .vf-btn:focus-visible,.vf-alt:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+    .vf-alt{font-weight:700;font-size:14px;color:var(--blue)}
+    .vf-off{opacity:.45;pointer-events:none}
+    .vf-tip{margin:12px 0 0;padding:10px 12px;background:var(--band);border:1px solid var(--band-line);border-radius:10px;font-size:13px;line-height:1.5;color:var(--body)}
+    @media (max-width:600px){.vf{padding:14px}.vf-grid{grid-template-columns:1fr}.vf-btn{width:100%}}
   </style>
   <!-- BLI-NAV-CSS:START --><link rel="stylesheet" href="/css/bli-nav.css?v=20260918"><!-- BLI-NAV-CSS:END -->
 <!-- BLI-UNIVERSAL-HEAD:START -->
@@ -322,11 +339,35 @@
     </div>
 
     <div class="tool-box" id="worksheet-app">
+      <div class="vf" id="valueFinder">
+        <p class="vf-title">Not sure what your car is worth?</p>
+        <p class="vf-sub">Pick your car and check its value on Kelley Blue Book. It takes about a minute.</p>
+        <div class="vf-grid">
+          <div class="field">
+            <label for="vfYear">Year</label>
+            <select id="vfYear"><option value="">Year</option></select>
+          </div>
+          <div class="field">
+            <label for="vfMake">Make</label>
+            <select id="vfMake"><option value="">Make</option></select>
+          </div>
+          <div class="field vf-model">
+            <label for="vfModel">Model</label>
+            <select id="vfModel" disabled><option value="">Pick year and make first</option></select>
+            <input type="text" id="vfModelText" class="vf-other" placeholder="Type your model" autocomplete="off" hidden>
+          </div>
+        </div>
+        <div class="vf-actions">
+          <a class="vf-btn vf-off" id="vfKbb" href="https://www.kbb.com/whats-my-car-worth/" target="_blank" rel="noopener" aria-disabled="true">Check value on Kelley Blue Book <span aria-hidden="true">&#8599;</span></a>
+          <a class="vf-alt vf-off" id="vfJdp" href="https://www.jdpower.com/cars" target="_blank" rel="noopener" aria-disabled="true">or check J.D. Power</a>
+        </div>
+        <p class="vf-tip"><strong>Tip:</strong> on KBB, choose the <strong>Private Party</strong> value for the condition that fits your car, then come back and type that number in the car value box below. Your choices here stay put while you look. An insurance company figures a total-loss claim from its own valuation report, so treat this as a close estimate.</p>
+      </div>
       <div class="field-grid">
         <div class="field">
           <label for="carValue">Estimated car value (market value)</label>
           <input type="number" id="carValue" min="0" step="100" placeholder="Enter your estimate" inputmode="numeric">
-          <span class="hint">Your realistic private-party / market value</span>
+          <span class="hint">Your realistic private-party / market value (use the lookup above if you are not sure)</span>
         </div>
         <div class="field">
           <label for="termLength">Declarations page policy term</label>
@@ -530,6 +571,139 @@
     }
   }
   document.getElementById('calcBtn').addEventListener('click', calc);
+})();
+</script>
+<script>
+(function () {
+  var MAKES = ['Acura','Alfa Romeo','Audi','BMW','Buick','Cadillac','Chevrolet','Chrysler','Dodge','FIAT','Ford','Genesis','GMC','Honda','HUMMER','Hyundai','Infiniti','Isuzu','Jaguar','Jeep','Kia','Land Rover','Lexus','Lincoln','Lucid','Mazda','Mercedes-Benz','Mercury','MINI','Mitsubishi','Nissan','Oldsmobile','Polestar','Pontiac','Porsche','Ram','Rivian','Saab','Saturn','Scion','Subaru','Suzuki','Tesla','Toyota','Volkswagen','Volvo'];
+  var OTHER = '__other__';
+  var yEl = document.getElementById('vfYear');
+  var mkEl = document.getElementById('vfMake');
+  var moEl = document.getElementById('vfModel');
+  var txEl = document.getElementById('vfModelText');
+  var kbb = document.getElementById('vfKbb');
+  var jdp = document.getElementById('vfJdp');
+  if (!yEl || !mkEl || !moEl) return;
+  var KEY = 'bli_pocw_vehicle';
+  var saved = {};
+  try { saved = JSON.parse(sessionStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+
+  function opt(sel, value, label) {
+    var o = document.createElement('option');
+    o.value = value; o.textContent = label; sel.appendChild(o); return o;
+  }
+  var nowY = new Date().getFullYear();
+  for (var y = nowY + 1; y >= 1990; y--) opt(yEl, String(y), String(y));
+  MAKES.forEach(function (mk) { opt(mkEl, mk, mk); });
+
+  function slug(t) {
+    return String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  }
+  var KBB_NAMES = {
+    'chevrolet/silverado': 'silverado-1500',
+    'gmc/sierra': 'sierra-1500',
+    'ram/1500': '1500-crew-cab',
+    'ram/2500': '2500-crew-cab',
+    'ram/3500': '3500-crew-cab'
+  };
+  function kbbModel(mk, mo) {
+    var key = slug(mk) + '/' + slug(mo);
+    return KBB_NAMES[key] || slug(mo);
+  }
+  function modelValue() {
+    if (moEl.value === OTHER) return txEl.value.trim();
+    return moEl.value;
+  }
+  function save() {
+    try { sessionStorage.setItem(KEY, JSON.stringify({ y: yEl.value, mk: mkEl.value, mo: moEl.value, tx: txEl.value })); } catch (e) {}
+  }
+  function setLink(a, href, on) {
+    a.href = href;
+    a.classList.toggle('vf-off', !on);
+    if (on) a.removeAttribute('aria-disabled'); else a.setAttribute('aria-disabled', 'true');
+  }
+  function update() {
+    var y = yEl.value, mk = mkEl.value, mo = modelValue();
+    var ready = !!(y && mk && mo);
+    setLink(kbb, ready ? 'https://www.kbb.com/' + slug(mk) + '/' + kbbModel(mk, mo) + '/' + y + '/' : 'https://www.kbb.com/whats-my-car-worth/', ready);
+    var listed = ready && moEl.value !== OTHER;
+    setLink(jdp, listed ? 'https://www.jdpower.com/cars/' + y + '/' + slug(mk) + '/' + slug(mo) : 'https://www.jdpower.com/cars', ready);
+    save();
+  }
+  function showOther(on) {
+    txEl.hidden = !on;
+    if (on) txEl.focus();
+  }
+  var reqId = 0;
+  function loadModels(keep) {
+    var y = yEl.value, mk = mkEl.value, my = ++reqId;
+    moEl.innerHTML = '';
+    showOther(false);
+    if (!y || !mk) {
+      opt(moEl, '', 'Pick year and make first');
+      moEl.disabled = true; update(); return;
+    }
+    opt(moEl, '', 'Loading models...');
+    moEl.disabled = true;
+    var done = function (names) {
+      if (my !== reqId) return;
+      moEl.innerHTML = '';
+      opt(moEl, '', names.length ? 'Model' : 'Type your model below');
+      names.forEach(function (n) { opt(moEl, n, n); });
+      opt(moEl, OTHER, 'Not listed (type it)');
+      moEl.disabled = false;
+      if (keep && keep.mo) {
+        moEl.value = keep.mo;
+        if (moEl.value !== keep.mo) moEl.value = '';
+        if (keep.mo === OTHER) { txEl.value = keep.tx || ''; txEl.hidden = false; }
+      }
+      if (!names.length && !keep) { moEl.value = OTHER; showOther(true); }
+      update();
+    };
+    var base = 'https://vpic.nhtsa.dot.gov/api/vehicles/GetModelsForMakeYear/make/' + encodeURIComponent(mk) + '/modelyear/' + y + '/vehicletype/';
+    var types = ['car', 'truck', 'multipurpose passenger vehicle (mpv)'];
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 8000);
+    var want = mk.toLowerCase().replace(/[^a-z0-9]/g, '');
+    Promise.all(types.map(function (t) {
+      return fetch(base + encodeURIComponent(t) + '?format=json', ctl ? { signal: ctl.signal } : {})
+        .then(function (r) { return r.json(); })
+        .then(function (d) { return (d && d.Results) || []; })
+        .catch(function () { return []; });
+    })).then(function (lists) {
+      clearTimeout(timer);
+      var seen = {}, names = [];
+      lists.forEach(function (rows) {
+        rows.forEach(function (row) {
+          if (String(row.Make_Name || '').toLowerCase().replace(/[^a-z0-9]/g, '') !== want) return;
+          var n = String(row.Model_Name || '').trim();
+          var k = n.toLowerCase();
+          if (n && /^[A-Za-z0-9]/.test(n) && !seen[k] && !/chassis|stripped|cutaway|incomplete/i.test(n)) { seen[k] = 1; names.push(n); }
+        });
+      });
+      names.sort(function (a, b) { return a.localeCompare(b); });
+      done(names);
+    });
+  }
+
+  yEl.addEventListener('change', function () { loadModels(); });
+  mkEl.addEventListener('change', function () { loadModels(); });
+  moEl.addEventListener('change', function () {
+    showOther(moEl.value === OTHER);
+    update();
+  });
+  txEl.addEventListener('input', update);
+  function track(which) {
+    if (typeof window.bliTrackConversion === 'function') {
+      window.bliTrackConversion('worksheet_value_lookup', { event_category: 'free_tool', cta_source: 'paid_off_worksheet_' + which });
+    }
+  }
+  kbb.addEventListener('click', function (e) { if (kbb.classList.contains('vf-off')) { e.preventDefault(); return; } track('kbb'); });
+  jdp.addEventListener('click', function (e) { if (jdp.classList.contains('vf-off')) { e.preventDefault(); return; } track('jdpower'); });
+
+  if (saved.y) yEl.value = saved.y;
+  if (saved.mk) mkEl.value = saved.mk;
+  if (yEl.value && mkEl.value) loadModels(saved); else update();
 })();
 </script>
 <!-- BLI-NAV:START - generated by tools/build-nav.py from tools/nav.json. Do not edit by hand. -->
