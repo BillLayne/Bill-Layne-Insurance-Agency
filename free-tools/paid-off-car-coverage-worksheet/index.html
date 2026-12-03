@@ -367,7 +367,7 @@
         <div class="field">
           <label for="carValue">Estimated car value (market value)</label>
           <input type="number" id="carValue" min="0" step="100" placeholder="Enter your estimate" inputmode="numeric">
-          <span class="hint">Your realistic private-party / market value (use the lookup above if you are not sure)</span>
+          <span class="hint">Your car&rsquo;s realistic pre-loss local market value, such as a private party value (use the lookup above if you are not sure)</span>
         </div>
         <div class="field">
           <label for="termLength">Declarations page policy term</label>
@@ -436,7 +436,7 @@
     </div>
 
     <h2>How to read your worksheet results</h2>
-    <p>Evaluating Comprehensive and Collision on separate rows helps you avoid an all-or-nothing choice. In rural and foothills North Carolina, deer strikes, hail, and fallen limbs are common claims—compare both rows using the exact premiums on your own declarations page. Read our full guide on <a href="https://www.billlayneinsurance.com/blog/blogs/when-to-drop-comprehensive-collision-paid-off-car-nc">when to drop Comprehensive and Collision on a paid-off car in NC</a> or review your renewal lines with our <a href="https://www.billlayneinsurance.com/blog/blogs/nc-clean-record-renewal-declarations-check">clean-record declarations page check</a>.</p>
+    <p>Evaluating Comprehensive and Collision on separate rows helps you avoid an all-or-nothing choice. In rural and foothills North Carolina, deer strikes, hail, and fallen limbs can all lead to claims—compare both rows using the exact premiums on your own declarations page. Read our full guide on <a href="https://www.billlayneinsurance.com/blog/blogs/when-to-drop-comprehensive-collision-paid-off-car-nc">when to drop Comprehensive and Collision on a paid-off car in NC</a> or review your renewal lines with our <a href="https://www.billlayneinsurance.com/blog/blogs/nc-clean-record-renewal-declarations-check">clean-record declarations page check</a>.</p>
 
     <div class="cov-cards">
       <figure class="cov-card">
@@ -556,7 +556,7 @@
     if (hasLoan) {
       summary = '<strong>Lender check first:</strong> Because this vehicle has an active loan or lease, check your financing agreement and obtain written lender approval before removing Comprehensive or Collision.';
     } else if (!canReplace) {
-      summary = '<strong>Replacement-budget check:</strong> Because replacing this car out of pocket tomorrow would strain your budget, keeping Comprehensive and/or Collision is worth weighing carefully—even if the car is paid off. Depending on the carrier, you can also ask our team to price keeping Comprehensive while removing only Collision.';
+      summary = '<strong>Replacement-budget check:</strong> You did not check the box saying you could replace this car out of pocket tomorrow. If replacing it would strain your budget, keeping Comprehensive and/or Collision is worth weighing carefully—even if the car is paid off. Depending on the carrier, you can also ask our team to price keeping Comprehensive while removing only Collision.';
     } else {
       summary = '<strong>Separate-row check:</strong> You have no loan and could replace the vehicle out of pocket. Compare each row\'s annual cost against its estimated total-loss payout above, and remember that required 50/100/50 liability, UM, and UIM remain on your NC personal auto policy.';
     }
@@ -571,6 +571,17 @@
     }
   }
   document.getElementById('calcBtn').addEventListener('click', calc);
+  // Hide old results as soon as any input changes so a stale answer never shows.
+  ['carValue','termLength','compDed','compPrem','collDed','collPrem','hasLoan','canReplace'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    var clear = function () {
+      var resEl = document.getElementById('results');
+      if (resEl && resEl.classList.contains('show')) resEl.classList.remove('show');
+    };
+    el.addEventListener('input', clear);
+    el.addEventListener('change', clear);
+  });
 })();
 </script>
 <script>
