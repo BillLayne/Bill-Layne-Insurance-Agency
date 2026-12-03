@@ -6,15 +6,34 @@
 
     function pageType() {
         var path = window.location.pathname.toLowerCase();
+        if (path.indexOf('/blog/') === 0) return 'blog';
+        if (path.indexOf('/free-tools/') === 0) return 'free_tool';
         if (path.indexOf('/auto-renters-insurance-nc') === 0) return 'auto_renters';
         if (path.indexOf('/auto-center') === 0) return 'auto';
+        if (path.indexOf('/home-insurance/landlord-insurance') === 0) return 'landlord';
         if (path.indexOf('/home-insurance') === 0) return 'home';
+        if (path.indexOf('/mobile-home-insurance') === 0) return 'mobile_home';
+        if (path.indexOf('/renters-insurance') === 0) return 'renters';
+        if (path.indexOf('/motorcycle-insurance') === 0 || path.indexOf('/atv-insurance') === 0) return 'motorcycle';
+        if (path.indexOf('/boat-insurance') === 0) return 'boat';
         if (path.indexOf('/claims-center') === 0) return 'claims';
         if (path.indexOf('/clients') === 0) return 'client_hub';
         if (path.indexOf('/contact-us') === 0) return 'contact';
         if (path.indexOf('service-center') > -1) return 'service';
         if (path.indexOf('quote') > -1) return 'quote';
         return 'general';
+    }
+
+    function detectAiEngine(ref) {
+        if (!ref) return '';
+        var r = ref.toLowerCase();
+        if (r.indexOf('chatgpt.com') > -1 || r.indexOf('chat.openai.com') > -1) return 'chatgpt';
+        if (r.indexOf('perplexity.ai') > -1) return 'perplexity';
+        if (r.indexOf('claude.ai') > -1) return 'claude';
+        if (r.indexOf('copilot.microsoft.com') > -1) return 'copilot';
+        if (r.indexOf('gemini.google.com') > -1) return 'gemini';
+        if (r.indexOf('you.com') > -1) return 'you';
+        return '';
     }
 
     function safeLinkPath(link) {
@@ -59,6 +78,7 @@
             href.indexOf('get-quote') > -1 ||
             href.indexOf('auto-quote') > -1 ||
             href.indexOf('home-quote') > -1 ||
+            href.indexOf('landlord-quote') > -1 ||
             href.indexOf('mobile-home-quote') > -1 ||
             href.indexOf('renters-quote') > -1 ||
             href.indexOf('motorcycle-quote') > -1 ||
@@ -90,6 +110,20 @@
         }
     };
 
+    // Tag AI-referred landings in GA4 and Microsoft Clarity (zero PII)
+    try {
+        var aiEngine = detectAiEngine(document.referrer);
+        if (aiEngine) {
+            window.bliTrackConversion('ai_referral_landing', {
+                event_category: 'ai_visibility',
+                ai_engine: aiEngine
+            });
+            if (typeof window.clarity === 'function') {
+                window.clarity('set', 'ai_engine', aiEngine);
+            }
+        }
+    } catch (e) { /* ignore */ }
+
     document.addEventListener('click', function (event) {
         var link = event.target.closest('a[href]');
         if (!link || link.dataset.bliTrack === 'false') return;
@@ -104,4 +138,17 @@
             link_path: safeLinkPath(link)
         });
     }, true);
+
+    // Track desktop copy of agency phone / SMS numbers (zero PII)
+    document.addEventListener('copy', function () {
+        try {
+            var sel = (window.getSelection ? window.getSelection().toString() : '').replace(/\D/g, '');
+            if (sel.indexOf('3368351993') > -1 || sel.indexOf('3368279065') > -1 || sel.indexOf('3363562200') > -1) {
+                window.bliTrackConversion('phone_copy', {
+                    lead_type: 'phone_copy',
+                    cta_source: 'clipboard'
+                });
+            }
+        } catch (e) { /* ignore */ }
+    });
 })();
