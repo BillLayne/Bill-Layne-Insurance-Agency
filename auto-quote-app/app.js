@@ -1894,12 +1894,22 @@
 
   function renderTrustStrip() {
     const el = document.getElementById('v2-trust-logos');
-    el.innerHTML = activeSorted(logoConfig.representedAutoCarriers).map(c => {
+    const carriers = activeSorted(logoConfig.representedAutoCarriers);
+    const html = carriers.map(c => {
       if (!forceEmptyLogos && c.logo) {
         return `<img src="${escapeHtml(c.logo)}" alt="${escapeHtml(c.name)}" width="100" height="26">`;
       }
       return `<span class="v2-trust-text">${escapeHtml(c.name)}</span>`;
     }).join('');
+    // Insert the row only once every logo has downloaded (4s cap), so the
+    // logos appear in their final places instead of shifting as each one
+    // loads (layout-shift fix 2026-12-04; the row's height is reserved in CSS).
+    const srcs = forceEmptyLogos ? [] : carriers.filter(c => c.logo).map(c => c.logo);
+    if (!srcs.length || typeof Promise === 'undefined') { el.innerHTML = html; return; }
+    let done = false;
+    const put = () => { if (!done) { done = true; el.innerHTML = html; } };
+    Promise.all(srcs.map(src => new Promise(res => { const im = new Image(); im.onload = im.onerror = res; im.src = src; }))).then(put);
+    setTimeout(put, 4000);
   }
 
   function updateProgress() {
