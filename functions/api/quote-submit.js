@@ -3,7 +3,20 @@
 const BACKEND = 'https://script.google.com/macros/s/AKfycbw8Ewng1HqFoK31Ch7Ytn6Ux_V5KNDrtPjK9bthB21NSaWStmpj3Q-8mJUNm-meccihNQ/exec';
 const reply = (body, status) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-export async function onRequest({ request }) {
+// Incoming requests (2026-12-05): after the backend confirms, hand a copy to Quote Template Studio
+// in the background. Off unless both Pages secrets are set; any failure is ignored, so the
+// customer's reply never waits on or depends on the Studio.
+function sendToStudio(context, body) {
+  const url = context.env?.QTS_INTAKE_URL, key = context.env?.QTS_INTAKE_CODE;
+  if (!url || !key || typeof context.waitUntil !== 'function') return;
+  context.waitUntil(fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-qts-intake-key': key },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(25000)
+  }).then(r => { if (!r.ok) console.error('Studio intake answered ' + r.status); }).catch(() => console.error('Studio intake failed')));
+}
+
+export async function onRequest(context) {
+  const { request } = context;
   if (request.method !== 'POST') return reply({ ok: false }, 405);
   if (request.headers.get('origin') !== new URL(request.url).origin) return reply({ ok: false }, 403);
   if (!request.headers.get('content-type')?.startsWith('application/json')) return reply({ ok: false }, 415);
@@ -27,6 +40,7 @@ export async function onRequest({ request }) {
         !new RegExp('^' + type + '-[0-9]{6}-[A-Z0-9]{4}$').test(result.confirmationNumber)) {
       return reply({ ok: false, status: 'unconfirmed' }, 502);
     }
+    sendToStudio(context, { id: result.confirmationNumber, quoteType: type, receivedAt: new Date().toISOString(), answers: data });
     // Do not expose backend errors, request contents, or customer data.
     return reply({ ok: true, quoteType: type, confirmationNumber: result.confirmationNumber }, 200);
   } catch { return reply({ ok: false, status: 'unconfirmed' }, 502); }
