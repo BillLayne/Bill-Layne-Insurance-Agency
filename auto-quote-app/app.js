@@ -311,6 +311,7 @@
     email: '',
     driver_1_name: '',
     driver_1_dob: '',
+    dec_extra_drivers: [],     // upload path only: other drivers' first name + birth date (2026-12-05)
     driver_1_marital: '',
     driver_1_gender: '',
     coverage_choice: '',
@@ -776,7 +777,7 @@
           dob: state.driver_1_dob || '',   // asked on the contact screen of the upload path
           gender: '',
           marital: ''
-        }],
+        }].concat(decExtraDrivers().map(d => ({ name: d.name || 'Another driver', dob: d.dob, gender: '', marital: '' }))),
         vehicles: state.vehicles.map(v => ({
           year: v.year || '',
           make: v.make || '',
@@ -968,6 +969,7 @@
 
     if (state.driver_1_name) lines.push(`Primary Driver Name: ${state.driver_1_name}`);
     if (state.driver_1_dob) lines.push(`Primary Driver DOB: ${state.driver_1_dob}`);
+    if (state.usedDecShortcut) decExtraDrivers().forEach((d, i) => lines.push(`Additional Driver ${i + 1}: ${d.name || 'Unnamed'} · DOB: ${d.dob}`));
     if (state.driver_1_marital) lines.push(`Primary Driver Marital Status: ${capitalize(state.driver_1_marital)}`);
     if (state.driver_1_gender) lines.push(`Primary Driver Gender: ${capitalize(state.driver_1_gender)}`);
 
@@ -1392,6 +1394,35 @@
     const dt = new Date(yNum, mNum - 1, dNum);
     if (dt.getFullYear() !== yNum || dt.getMonth() !== mNum - 1 || dt.getDate() !== dNum) return '';
     return `${yyyy}-${mm}-${dd}`;
+  }
+
+  // Upload path: other drivers (first name + birth date), optional. Removed rows stay in the
+  // array as { removed: true } so the element ids never shift while the screen is open.
+  function decExtraDrivers() {
+    return (state.dec_extra_drivers || []).filter(d => d && !d.removed && d.dob);
+  }
+  function decExtraRowHtml(i, d) {
+    if (!d || d.removed) return '';
+    return `<div class="dec-extra-row" id="dec-x${i}">
+      <input id="dec-x${i}-name" class="v2-input dec-extra-name" type="text" maxlength="60" autocomplete="off" placeholder="First name" aria-label="Driver first name" value="${escapeHtml(d.name || '')}">
+      ${renderDateBoxes(`dec-x${i}`, d.dob || '', 'Driver date of birth')}
+      <button type="button" class="dec-extra-remove" data-dec-x="${i}" aria-label="Remove this driver">&times;</button>
+    </div>`;
+  }
+  function bindDecExtraRow(i) {
+    const d = state.dec_extra_drivers[i];
+    if (!d || d.removed) return;
+    bindDateBoxes(`dec-x${i}`, false, iso => { d.dob = iso; saveSessionState(); });
+    const nm = document.getElementById(`dec-x${i}-name`);
+    if (nm) nm.addEventListener('input', () => { d.name = nm.value.slice(0, 60); saveSessionState(); });
+    const rm = document.querySelector(`[data-dec-x="${i}"]`);
+    if (rm) rm.addEventListener('click', () => {
+      d.removed = true; d.name = ''; d.dob = '';
+      const row = document.getElementById(`dec-x${i}`); if (row) row.remove();
+      const addBtn = document.getElementById('dec-extra-add');
+      if (addBtn) addBtn.hidden = state.dec_extra_drivers.filter(x => !x.removed).length >= 6;
+      saveSessionState();
+    });
   }
 
   function renderDateBoxes(prefix, isoValue, ariaPrefix) {
@@ -2342,6 +2373,8 @@
             <label for="dec-dob-mm">Your date of birth</label>
             ${renderDateBoxes('dec-dob', state.driver_1_dob, 'Date of birth')}
             <div class="v2-upload-meta" style="text-align:left;margin-top:6px">A declarations page does not show it, and the insurance companies need it to price your quote.</div>
+            <div id="dec-extra-list" class="dec-extra-list">${(state.dec_extra_drivers || []).map((d, i) => decExtraRowHtml(i, d)).join('')}</div>
+            <button type="button" class="dec-extra-add" id="dec-extra-add">+ Add another driver <span>(optional)</span></button>
           </div>` : ''}
           <div id="v2-step-err" class="v2-error" role="alert" hidden></div>
           <button type="button" class="v2-btn-gold" id="v2-step11-next">${contactBtn}</button>
@@ -3378,6 +3411,20 @@
     });
     if (currentStepId === 'step_11' && state.usedDecShortcut) {
       bindDateBoxes('dec-dob', false, iso => { state.driver_1_dob = iso; saveSessionState(); });
+      if (!Array.isArray(state.dec_extra_drivers)) state.dec_extra_drivers = [];
+      state.dec_extra_drivers.forEach((_, i) => bindDecExtraRow(i));
+      const addBtn = document.getElementById('dec-extra-add');
+      const syncAdd = () => { if (addBtn) addBtn.hidden = state.dec_extra_drivers.length >= 6; };
+      syncAdd();
+      if (addBtn) addBtn.addEventListener('click', () => {
+        // Insert the row in place: a full render would wipe the name/phone the customer is typing.
+        const i = state.dec_extra_drivers.length;
+        state.dec_extra_drivers.push({ name: '', dob: '' });
+        document.getElementById('dec-extra-list').insertAdjacentHTML('beforeend', decExtraRowHtml(i, state.dec_extra_drivers[i]));
+        bindDecExtraRow(i);
+        saveSessionState(); syncAdd();
+        const nm = document.getElementById(`dec-x${i}-name`); if (nm) nm.focus();
+      });
     }
     const s11 = document.getElementById('v2-step11-next');
     if (s11) {
@@ -3390,6 +3437,10 @@
         if (!ln) { showFieldError('lastname', 'Please enter your last name.'); return; }
         if (!phoneOk(ph)) { showFieldError('phone', 'Please check your mobile number. Enter the 10 digits starting with the area code.'); return; }
         if (state.usedDecShortcut && !state.driver_1_dob) { showFieldError('dec-dob', 'Please enter your date of birth (month, day, year).'); return; }
+        if (state.usedDecShortcut) {
+          const bad = (state.dec_extra_drivers || []).findIndex(d => d && !d.removed && (d.name || '').trim() && !d.dob);
+          if (bad >= 0) { showFieldError(`dec-x${bad}-mm`, `Please finish the date of birth for ${(state.dec_extra_drivers[bad].name || '').trim()}, or remove that driver.`); return; }
+        }
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
           showFieldError('email', 'Please enter a valid email address.');
           return;

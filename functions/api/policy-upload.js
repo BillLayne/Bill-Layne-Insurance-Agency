@@ -63,10 +63,23 @@ export async function onRequest({ request }) {
       return { name: file.name, type: file.type, sizeKB: Math.max(1, Math.round(bytes / 1024)), base64: file.base64 };
     });
     if (total > MAX_TOTAL) return reply({ ok: false }, 413);
+    // Birth dates (2026-12-05): a declarations page does not show them. Optional here so the
+    // quote forms that share this endpoint keep working; the Upload page requires the first one.
+    const isoDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+    const usDate = (iso) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
+    const dob = isoDate(data?.dob);
+    const drivers = (Array.isArray(data?.drivers) ? data.drivers : []).slice(0, 6)
+      .map(d => ({ name: typeof d?.name === 'string' ? d.name.trim().slice(0, 60) : '', dob: isoDate(d?.dob) }))
+      .filter(d => d.dob);
+    const dobLines = [];
+    if (dob) dobLines.push(`Policyholder: ${usDate(dob)}`);
+    drivers.forEach(d => dobLines.push(`${d.name || 'Another driver'}: ${usDate(d.dob)}`));
+    const notesIn = field('notes', 6000);
+    const notes = dobLines.length ? `DATES OF BIRTH\n${dobLines.join('\n')}${notesIn ? `\n\n${notesIn}` : ''}` : notesIn;
     payload = {
       formType: 'policy-upload', name: field('name', 150, true), phone: field('phone', 50, true), email,
       policyType: data.policyType, currentCarrier: field('currentCarrier', 150), renewalDate: field('renewalDate', 80),
-      notes: field('notes', 6000), source: 'upload-policy-page'
+      notes, dob, drivers, source: 'upload-policy-page'
     };
     // The page allows sending without a file; the intake's single-file fields mirror the first file when present.
     if (files.length) {
