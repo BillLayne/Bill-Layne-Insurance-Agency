@@ -40,6 +40,7 @@
     .go:focus-visible{outline:3px solid var(--royal);outline-offset:3px}
     .go svg{flex-shrink:0}
     .small{margin:12px 0 0;font-size:14px;color:var(--muted)}
+    .going{margin:0 0 16px;font-weight:700;color:var(--royal)}
     .tips{margin:26px 0 0;padding:18px 20px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px;text-align:left}
     .tips h2{margin:0 0 8px;font-size:16px;color:var(--navy)}
     .tips ul{margin:0;padding-left:20px}
@@ -62,7 +63,8 @@
     <div class="card">
       <p class="stars" aria-hidden="true">&#9733;&#9733;&#9733;&#9733;&#9733;</p>
       <h1>Thank you for choosing us!</h1>
-      <p class="lead">Would you share a quick Google review of your experience with our team? It takes about a minute and helps your neighbors in North Carolina find a local agency they can trust.</p>
+      <p class="lead" id="lead">Would you share a quick Google review of your experience with our team? <strong>Just tap the stars. A comment is optional.</strong> It helps your neighbors in North Carolina find a local agency they can trust.</p>
+      <p class="going" id="going" hidden>Taking you to Google&hellip;</p>
       <a class="go" id="reviewBtn" href="https://g.page/r/CXGq9B7-jzu7EBM/review" rel="noopener">
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0B1F3A" d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>
         Write a Google review
@@ -70,7 +72,7 @@
       <p class="small">Opens Google. You may need to sign in to your Google account.</p>
 
       <div class="tips">
-        <h2>Not sure what to write? Any of these help:</h2>
+        <h2>Want to add a comment? (optional) Any of these help:</h2>
         <ul>
           <li>What we helped you with: auto, home, mobile home, renters, a claim or a policy change</li>
           <li>Who helped you, if you remember their name</li>
@@ -91,11 +93,28 @@
     if (!btn) return;
     var src = '';
     try { src = (new URLSearchParams(location.search).get('src') || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40); } catch (e) {}
-    btn.addEventListener('click', function () {
+    var sent = false;
+    function track(how) {
+      if (sent) return; sent = true;
       if (typeof gtag === 'function') {
-        gtag('event', 'review_link_click', { event_category: 'reputation', cta_source: src || 'review_page', transport_type: 'beacon' });
+        gtag('event', 'review_link_click', { event_category: 'reputation', cta_source: src || 'review_page', review_open: how, transport_type: 'beacon' });
       }
-    });
+    }
+    btn.addEventListener('click', function () { track('button'); });
+    // Go straight to Google's star pop-up (one less tap). ?stay=1 shows this page instead.
+    var stay = false;
+    try { stay = new URLSearchParams(location.search).has('stay'); } catch (e) {}
+    if (!stay) {
+      var going = document.getElementById('going');
+      if (going) going.hidden = false;
+      var left = false;
+      var leave = function () { if (left) return; left = true; location.replace(btn.href); };
+      track('auto');
+      // Wait for the analytics script so the click is counted (cap 1.5s), then go.
+      if (document.readyState === 'complete') setTimeout(leave, 200);
+      else window.addEventListener('load', function () { setTimeout(leave, 200); });
+      setTimeout(leave, 1500);
+    }
   })();
   </script>
 </body>
