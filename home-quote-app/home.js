@@ -224,7 +224,59 @@
         state.bundle_auto = 'yes';
       }
     } catch (_) {}
-    try { const z = params.get('zip'); if (z && /^[0-9]{5}$/.test(z) && !state.zip_code) state.zip_code = z; } catch (_) {}
+    try {
+      const pStreet = (params.get('street') || '').trim();
+      const pAddr = (params.get('address') || '').trim();
+      const pCity = (params.get('city') || '').trim();
+      const pZip = (params.get('zip') || '').replace(/\D/g, '').slice(0, 5);
+      const pCounty = (params.get('county') || '').trim();
+      const incomingStreet = pStreet || (pAddr.includes(',') ? pAddr.split(',')[0].trim() : '');
+      const incomingCity = pCity || (pAddr.includes(',') ? (pAddr.split(',')[1] || '').replace(/\b(?:NC|North Carolina|\d{5})\b/gi, '').trim() : '');
+      if (incomingStreet) {
+        if (state.property_address && state.property_address.toLowerCase() !== incomingStreet.toLowerCase()) {
+          state = blank(); stepId = FIRST; history = [FIRST]; contactDone = false;
+        }
+        if (!state.property_address) {
+          state.property_address = incomingStreet.slice(0, 120);
+          if (incomingCity) state.city = incomingCity.slice(0, 60);
+          if (/^(27|28)\d{3}$/.test(pZip)) state.zip_code = pZip;
+          if (pCounty) state.county = pCounty.slice(0, 40);
+          const pYear = Number(params.get('year') || '');
+          const pSqft = Number(params.get('sqft') || '');
+          const pStories = Number(params.get('stories') || '');
+          const pBeds = Number(params.get('beds') || '');
+          const pWall = (params.get('wall') || '').trim().slice(0, 80);
+          const pRoof = (params.get('roof') || '').trim().slice(0, 80);
+          const pParcel = (params.get('parcel') || '').trim().slice(0, 40);
+          if (pParcel || pYear >= 1700 || pSqft >= 100 || pWall || pRoof) {
+            useRecord({
+              address: [state.property_address, state.city, state.zip_code ? 'NC ' + state.zip_code : 'NC'].filter(Boolean).join(', '),
+              parcel: pParcel || 'PUBLIC-RECORD',
+              county: state.county,
+              yearBuilt: pYear >= 1700 && pYear <= new Date().getFullYear() + 1 ? Math.trunc(pYear) : undefined,
+              heatedArea: pSqft >= 100 && pSqft <= 50000 ? Math.round(pSqft) : undefined,
+              stories: pStories >= 1 && pStories <= 10 ? pStories : undefined,
+              bedrooms: Number.isFinite(pBeds) && params.get('beds') ? Math.trunc(pBeds) : undefined,
+              exteriorWall: pWall || undefined,
+              roofCover: pRoof || undefined,
+              links: {}
+            });
+            if (state.property_address && state.city && /^(27|28)\d{3}$/.test(state.zip_code)) {
+              state._keptAddr = [state.property_address, state.city, state.zip_code].join('|');
+            }
+          }
+          save();
+        }
+        if (window.history && typeof window.history.replaceState === 'function') {
+          const cleanUrl = new URL(window.location.href);
+          ['address', 'street', 'city', 'zip', 'county', 'parcel', 'year', 'sqft', 'wall', 'roof', 'stories', 'beds'].forEach(k => cleanUrl.searchParams.delete(k));
+          window.history.replaceState(null, '', cleanUrl.pathname + (cleanUrl.search || '') + cleanUrl.hash);
+        }
+      } else {
+        const z = params.get('zip');
+        if (z && /^[0-9]{5}$/.test(z) && !state.zip_code) state.zip_code = z;
+      }
+    } catch (_) {}
   }
 
   function track(name, detail) {
