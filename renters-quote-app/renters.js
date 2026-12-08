@@ -8,6 +8,9 @@
   // Thank-you screen: the shared "What happens next" box and "Save our number" link (quote-shared/thanks.js).
   const THANKS2_ON = true;   // live since 2026-11-23 (approved by Bill)
   const TY = () => (THANKS2_ON && window.BLI_THANKS) || null;
+  // Household screen (who lives there, dogs, safety devices) + the "Switching is easy" note on the current-company screen.
+  // TEST PAGE ONLY since 2026-12-08 (Bill: "Yes, test page now"); the live page stays unchanged until Bill approves.
+  const RQ_HOUSE_ON = !LIVE;
   const TP = LIVE ? '' : '[TEST RENT V2] ';
   const STORAGE_KEY = LIVE ? 'bli_renters_quote_session' : 'bli_renters_v2_test_session';
   const params = new URLSearchParams(window.location.search);
@@ -35,6 +38,8 @@
   const BELONGINGS = [['$30,000', '$30,000'], ['$50,000', '$50,000'], ['$75,000', '$75,000'], ['$100,000 or more', '$100,000 or more']];
   const LIABILITY = [['$100,000', '$100,000'], ['$300,000', '$300,000'], ['$500,000', '$500,000'], ['Match my lease requirements', 'Match my lease']];
   const HELP_ME = 'Help me decide';
+  const HOUSEHOLD = [['me', 'Just me'], ['spouse', 'My spouse'], ['partner', 'A partner (not married)'], ['roommates', 'Roommates'], ['children', 'Children']];
+  const SAFETY = [['smoke', 'Smoke alarms'], ['sprinklers', 'Sprinklers'], ['alarm', 'Monitored burglar or fire alarm']];
 
   const HELP = {
     belongings: { title: 'Coverage for your belongings', body: 'May pay to repair or replace your things, such as furniture, clothes and electronics, after a covered loss like a fire or theft. Your landlord’s insurance covers the building, not what you own.',
@@ -65,7 +70,8 @@
   const blank = () => ({ rental_type: '', property_address: '', unit: '', city: '', zip_code: '', effective_date: '', start_choice: '',
     current_insurance: '', current_carrier: '', previous_claims: '', claims_details: '',
     firstname: '', lastname: '', phone: '', email: '', date_of_birth: '',
-    personal_property: '', liability: '', landlord_requirement: '', lease_details: '', bundle_auto: '', additional_notes: '', contact_method: '' });
+    personal_property: '', liability: '', landlord_requirement: '', lease_details: '', bundle_auto: '', additional_notes: '', contact_method: '',
+    household: [], has_dog: '', dog_breed: '', dog_bite: '', safety: [] });
   let state = blank(), stepId = 'rtype', history = ['rtype'];
   let sending = false, sendError = '', confirmation = '', contactDone = false, submitted = false, formStarted = false, editReturn = null;
   let helpEl = null, sheetEl = null;
@@ -107,12 +113,13 @@
   function sequence() {
     const seq = ['rtype', 'address', 'start', 'insured'];
     if (state.current_insurance === 'Yes') { seq.push('carrier'); if (HANDY_ON) seq.push('handy'); }
-    if (usedDec()) { seq.push('contact', 'extras', 'review', 'done'); return seq; }   // the declarations page answers the rest
-    seq.push('claims', 'contact', 'belongings', 'liability', 'landlord', 'extras', 'review', 'done');
+    const house = RQ_HOUSE_ON ? ['household'] : [];   // right after contact, so a quit there still leaves a partial lead
+    if (usedDec()) { seq.push('contact', ...house, 'extras', 'review', 'done'); return seq; }   // the declarations page answers the rest
+    seq.push('claims', 'contact', ...house, 'belongings', 'liability', 'landlord', 'extras', 'review', 'done');
     return seq;
   }
   const EYEBROW = { handy: 'CURRENT COVERAGE', rtype: 'YOUR RENTAL', address: 'YOUR RENTAL', start: 'YOUR RENTAL', insured: 'CURRENT COVERAGE', carrier: 'CURRENT COVERAGE', claims: 'CLAIMS',
-    contact: 'ABOUT YOU', belongings: 'YOUR COVERAGE', liability: 'YOUR COVERAGE', landlord: 'YOUR LEASE', extras: 'ALMOST DONE', review: 'REVIEW', done: 'QUOTE RECEIVED' };
+    contact: 'ABOUT YOU', household: 'YOUR HOUSEHOLD', belongings: 'YOUR COVERAGE', liability: 'YOUR COVERAGE', landlord: 'YOUR LEASE', extras: 'ALMOST DONE', review: 'REVIEW', done: 'QUOTE RECEIVED' };
 
   function go(id) { stepId = id; history.push(id); enter(); }
   function next() {
@@ -179,7 +186,13 @@
   const fmtPhone = v => { const d = (v || '').replace(/\D/g, '').replace(/^[01]+/, '').slice(0, 10); return d.length >= 6 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : d.length >= 3 ? `(${d.slice(0, 3)}) ${d.slice(3)}` : d; };
   function showErr(msg) { const e = $('hq-err'); if (e) { e.textContent = msg; e.hidden = !msg; if (msg) e.scrollIntoView({ block: 'center' }); } }
   const ERR = '<div id="hq-err" class="v2-error" role="alert" hidden></div>';
-  const why = t => `<div class="v2-why"><span class="v2-why-badge" aria-hidden="true">i</span><div><strong>Why we ask</strong><p>${t}</p></div></div>`;
+  const why = (t, title) => `<div class="v2-why"><span class="v2-why-badge" aria-hidden="true">i</span><div><strong>${title || 'Why we ask'}</strong><p>${t}</p></div></div>`;
+  const yesNo = (key, q) => `<div class="v2-group-block"><div class="v2-group-title">${esc(q)}</div><div class="v2-grid-2" style="margin-bottom:0">
+      ${['yes', 'no'].map(v => `<button type="button" class="v2-tile compact ${state[key] === v ? 'is-selected' : ''}" aria-pressed="${state[key] === v}" data-yn="${key}" data-val="${v}">${v === 'yes' ? 'Yes' : 'No'}</button>`).join('')}</div></div>`;
+  const checks = (attr, list, on) => `<div class="v2-check-list v2-check-list-boxed">${list.map(([k, t]) => `
+      <div class="v2-check-row"><button type="button" class="v2-check ${on.includes(k) ? 'is-on' : ''}" role="checkbox" aria-checked="${on.includes(k)}" data-${attr}="${k}">
+        <span class="v2-check-box" aria-hidden="true"></span><span>${esc(t)}</span></button></div>`).join('')}</div>`;
+  const listText = (list, keys) => list.filter(([k]) => (keys || []).includes(k)).map(([, t]) => t).join(', ');
 
   // ---------- Screens ----------
   function screen() {
@@ -227,6 +240,7 @@
         return `
         <h1 class="v2-heading">Who is your renters insurance with?</h1>
         <p class="v2-sub">Tap your current company so our team knows what to compare against.</p>
+        ${RQ_HOUSE_ON ? '<div style="margin-bottom:16px">' + why('If you choose one of our prices, we start the new policy on the day you pick, so there is no gap, and we help you cancel the old one. Asking for a quote does not change your current policy.', 'Switching is easy') + '</div>' : ''}
         <div class="v2-grid-3">${insurers.map(c => logoTile(c, s.current_carrier === c.name)).join('')}${logoTile({ name: 'Other', logo: '' }, otherOn)}</div>
         ${otherOn ? `<div class="v2-col">
           <div class="v2-field"><label for="rq-other-carrier">Enter your current insurance company</label>
@@ -257,6 +271,27 @@
           <button type="button" class="v2-btn-gold" id="rq-contact-next">Next: your coverage &rarr;</button>
         </div>
         ${why('Insurance companies use your name and date of birth to price a policy. We never sell your information.')}`;
+
+      case 'household': {
+        const h = s.household || [], warn = [];
+        if (h.includes('partner')) warn.push('A partner you are not married to usually has to be listed on the policy to be covered. Our team will ask for their name.');
+        if (h.includes('roommates')) warn.push('Your policy usually does not cover a roommate&rsquo;s belongings. They need their own policy, and we can quote that too.');
+        return `
+        <h1 class="v2-heading">${s.firstname ? `Thanks, ${esc(s.firstname)}. ` : ''}Who lives with you?</h1>
+        <p class="v2-sub">Choose everyone who lives there with you.</p>
+        <div class="v2-col">
+          ${checks('house', HOUSEHOLD, h)}
+          ${warn.length ? '<div style="margin-bottom:14px">' + why(warn.join(' '), 'Good to know') + '</div>' : ''}
+          ${yesNo('has_dog', 'Do you have a dog?')}
+          ${s.has_dog === 'yes' ? `<div class="v2-field"><label for="rq-dog-breed">Breed (a best guess is fine; more than one dog? list them all)</label>
+            <input id="rq-dog-breed" class="v2-input" type="text" autocapitalize="words" maxlength="120" value="${esc(s.dog_breed)}"></div>
+          ${yesNo('dog_bite', 'We love dogs, but we have to ask: has your dog ever bitten anyone?')}` : ''}
+          <div class="v2-group-block"><div class="v2-group-title">Any of these where you live? (optional, they can mean discounts)</div>${checks('safety', SAFETY, s.safety || [])}</div>
+          ${ERR}
+          <button type="button" class="v2-btn-gold" id="rq-house-next">Continue &rarr;</button>
+        </div>
+        ${why('Some companies ask who lives in the home and about dogs before they will quote. Answering now means our team can shop your quote without calling you back first.')}`;
+      }
 
       case 'belongings': return `
         <h1 class="v2-heading">About how much are your belongings worth? ${helpBtn('belongings')}</h1>
@@ -294,6 +329,7 @@
           ['Insured now', s.current_insurance + (s.current_insurance === 'Yes' && s.current_carrier ? ' · ' + s.current_carrier : ''), 'insured'],
           ['Claims (5 years)', s.previous_claims + (s.previous_claims === 'Yes' ? ' · ' + (s.claims_details || 'details not given') : ''), 'claims'],
           ['Contact', `${s.firstname} ${s.lastname} · ${s.phone} · ${s.email}${window.BLIContactPref && BLIContactPref.label(s.contact_method) ? ' · Reach me by: ' + BLIContactPref.label(s.contact_method) : ''}`, 'contact'],
+          ...(RQ_HOUSE_ON ? [['Household', houseLine(), 'household']] : []),
           ['Belongings', s.personal_property, 'belongings'],
           ['Liability', s.liability, 'liability'],
           ['Landlord requires it', s.landlord_requirement + (s.landlord_requirement === 'Yes' && s.lease_details ? ' · ' + s.lease_details : ''), 'landlord'],
@@ -337,6 +373,19 @@
   }
   const label = (list, v) => (list.find(x => x[0] === v) || [, ''])[1];
 
+  function houseLine() {
+    const s = state;
+    const dog = s.has_dog === 'yes' ? `Dog: ${s.dog_breed || 'breed not given'}${s.dog_bite ? ` (ever bitten: ${s.dog_bite === 'yes' ? 'Yes' : 'No'})` : ''}` : s.has_dog === 'no' ? 'No dog' : '';
+    return [listText(HOUSEHOLD, s.household) || 'Not answered', dog, listText(SAFETY, s.safety) ? 'Has: ' + listText(SAFETY, s.safety) : ''].filter(Boolean).join(' · ');
+  }
+  const houseNote = () => {   // the office script has no household fields yet, so the answers ride at the top of the notes
+    if (!RQ_HOUSE_ON) return '';
+    const s = state;
+    return 'HOUSEHOLD: ' + (listText(HOUSEHOLD, s.household) || 'Not answered') + '\n'
+      + 'DOG: ' + (s.has_dog === 'yes' ? `Yes - ${s.dog_breed || 'breed not given'} - ever bitten: ${s.dog_bite === 'yes' ? 'YES' : s.dog_bite === 'no' ? 'No' : 'not answered'}` : s.has_dog === 'no' ? 'No' : 'Not answered') + '\n'
+      + 'SAFETY: ' + (listText(SAFETY, s.safety) || 'None chosen') + '\n';
+  };
+
   // ---------- What the office receives ----------
   function buildPayload() {
     const s = state;
@@ -349,7 +398,7 @@
       previous_claims: s.previous_claims, claims_details: s.previous_claims === 'Yes' ? s.claims_details.slice(0, 600) : '',
       personal_property: s.personal_property || HELP_ME, liability: s.liability || HELP_ME,
       landlord_requirement: s.landlord_requirement || 'Not sure yet', lease_details: s.landlord_requirement === 'Yes' ? s.lease_details.slice(0, 800) : '',
-      bundle_auto: s.bundle_auto === 'yes', additional_notes: (decNote() + (TP + s.additional_notes).trim()).trim().slice(0, 1200)
+      bundle_auto: s.bundle_auto === 'yes', additional_notes: (decNote() + houseNote() + (TP + s.additional_notes).trim()).trim().slice(0, 1200)
     };
   }
   window.__RQ_PREVIEW_PAYLOAD__ = () => (LIVE ? null : buildPayload());
@@ -517,6 +566,25 @@
     each('[data-bundle]', b => b.addEventListener('click', () => { state.bundle_auto = b.dataset.bundle; save(); const n = $('additional_notes'); if (n) state.additional_notes = n.value; const y = window.scrollY; render(); window.scrollTo(0, y); }));
     const notes = $('additional_notes'); if (notes) notes.addEventListener('input', () => { state.additional_notes = notes.value; save(); });
     on('rq-extras-next', next);
+    const keepY = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
+    each('[data-house]', b => b.addEventListener('click', () => {
+      const k = b.dataset.house; let h = (state.household || []).slice();
+      if (h.includes(k)) h = h.filter(x => x !== k); else h = k === 'me' ? ['me'] : h.filter(x => x !== 'me').concat(k);
+      state.household = h; save(); keepY();
+    }));
+    each('[data-safety]', b => b.addEventListener('click', () => {
+      const k = b.dataset.safety, f = state.safety || []; state.safety = f.includes(k) ? f.filter(x => x !== k) : f.concat(k); save(); keepY();
+    }));
+    each('[data-yn]', b => b.addEventListener('click', () => {
+      state[b.dataset.yn] = b.dataset.val; if (b.dataset.yn === 'has_dog' && b.dataset.val === 'no') { state.dog_breed = ''; state.dog_bite = ''; } save(); keepY();
+    }));
+    const breed = $('rq-dog-breed'); if (breed) breed.addEventListener('input', () => { state.dog_breed = breed.value.trim(); save(); });
+    on('rq-house-next', () => {
+      if (!(state.household || []).length) { showErr('Please choose who lives with you. Choose "Just me" if you live alone.'); return; }
+      if (!state.has_dog) { showErr('Please answer: do you have a dog?'); return; }
+      if (state.has_dog === 'yes' && !state.dog_bite) { showErr('Please answer whether your dog has ever bitten anyone.'); return; }
+      track('renters_v2_step_complete'); next();
+    });
     each('[data-edit]', b => b.addEventListener('click', () => { editReturn = 'review'; go(b.dataset.edit); }));
     on('rq-send', send);
   }
