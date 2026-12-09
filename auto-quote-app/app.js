@@ -24,6 +24,10 @@
   // 1 the thank-you screen says what happens next, worded by whether the office is open (Monday to Friday, 9 to 5 Eastern),
   // 2 a "Save our number" link adds the agency to the customer's contacts, 3 the photo/VIN screen leads with a plain skip tile.
   const THANKS2_ON = true;   // live since 2026-11-23 (approved by Bill)
+  // Dec 15 release (test page only until Bill approves it for customers): 1 the contact screen asks
+  // "Where should we send your quotes?", 2 the partial-request email starts with QUOTE IT / START + ASK / NUDGE ONLY
+  // plus a "Next step" line, so the office can tell at a glance which stopped requests can be quoted.
+  const DEC15_ON = !LIVE;
   const VCARD_URL = '/quote-shared/bill-layne-insurance.vcf';
   function officeOpenNow() {
     if (window.BLI_THANKS && typeof window.BLI_THANKS.officeOpenNow === 'function') return window.BLI_THANKS.officeOpenNow();
@@ -923,10 +927,23 @@
     step_20: 'Confirmation screen'
   };
 
+  // Which stopped requests can be quoted. QUOTE IT = a described vehicle, the driver's date of birth and where the car is kept;
+  // START + ASK = some vehicle or insurance details to start from; NUDGE ONLY = little more than the contact details.
+  function partialTier() {
+    const hasVeh = state.vehicles.some(v => (v.year && v.make) || v.vin);
+    const hasDob = !!state.driver_1_dob;
+    const hasAddr = !!(state.zip_code || state.street_address);
+    if (hasVeh && hasDob && hasAddr) return { tag: 'QUOTE IT', next: 'Quote it like a full request. Call or text the same day; ask only for what is missing.' };
+    if (hasVeh || state.current_carrier || state.usedDecShortcut || hasDob) return { tag: 'START + ASK', next: 'Start the quote, then make one call or text for the missing details.' };
+    return { tag: 'NUDGE ONLY', next: 'Send one friendly message offering to finish the quote for them. No quote yet.' };
+  }
+
   function buildPartialLeadLines(stoppedAt) {
     const fullName = `${state.firstname} ${state.lastname}`.trim();
+    const tier = DEC15_ON ? partialTier() : null;
     const lines = [
       `${TEST_PREFIX} Partial Auto Quote`.trim(),
+      ...(tier ? [`Next Step: ${tier.tag}. ${tier.next}`] : []),
       `Stopped At: ${stoppedAt}`,
       `Name: ${fullName}`,
       `Phone: ${state.phone}`,
@@ -1050,7 +1067,8 @@
         keepalive: true,
         body: JSON.stringify({
           formType: 'contact',
-          name: `${TEST_PREFIX} [PARTIAL AUTO QUOTE - Stopped at: ${stoppedAt}] ${fullName}`.trim().slice(0, 150),
+          // The tag goes BEFORE the [PARTIAL ...] bracket: the hourly follow-up script reads the name after that bracket.
+          name: `${TEST_PREFIX} ${DEC15_ON ? `[${partialTier().tag}] ` : ''}[PARTIAL AUTO QUOTE - Stopped at: ${stoppedAt}] ${fullName}`.replace(/\s+/g, ' ').trim().slice(0, 150),
           phone: String(state.phone).slice(0, 50),
           email: email.slice(0, 254),
           message: summary.slice(0, 4900)
@@ -2339,7 +2357,9 @@
     else if (currentStepId === 'step_11') {
       // On the normal path this screen sits in the middle of the form, so it must not read like the last step.
       const isDecContact = state.usedDecShortcut;
-      const contactHeading = isDecContact ? 'Almost done. Who is this quote for?' : 'You&rsquo;re halfway there. Who is this quote for?';
+      const contactHeading = DEC15_ON
+        ? (isDecContact ? 'Almost done. Where should we send your quote?' : 'You&rsquo;re halfway there. Where should we send your quotes?')
+        : (isDecContact ? 'Almost done. Who is this quote for?' : 'You&rsquo;re halfway there. Who is this quote for?');
       const contactNext = isDecContact ? '' : '<strong>Next: driver details and the coverage you&rsquo;d like.</strong> ';
       const contactBtn = isDecContact ? 'Continue &rarr;' : 'Next: driver details &rarr;';
       body = `
