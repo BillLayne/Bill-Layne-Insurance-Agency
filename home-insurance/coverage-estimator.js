@@ -127,6 +127,7 @@
     var tips = [], yr = num('yearBuilt'), roof = $('roofAge').value;
     if (roof === 'old' || roof === 'mid') tips.push(['Your roof', 'Some companies settle wind and hail roof claims on a payment schedule by roof age. Ask how each company handles yours.']);
     if (yr && yr < 1980) tips.push(['Older home', 'Ask about ordinance or law coverage, which helps pay to bring a rebuilt home up to current building code.']);
+    tips.push(['Valuables', 'Jewelry, firearms, collectibles and similar items often have low theft limits unless you list them on the policy. Ask about scheduling anything valuable.']);
     tips.push(['Water damage add-ons', 'Water backup from drains and broken underground service lines are usually excluded unless you add them.']);
     if ($('construction').value === 'brick') tips.push(['Brick or stone', 'Masonry often costs more to rebuild. If a builder&rsquo;s price is higher, raise the cost per square foot.']);
     var ul = $('resTips'); ul.textContent = '';
