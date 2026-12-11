@@ -28,6 +28,11 @@
   // "Where should we send your quotes?", 2 the partial-request email starts with QUOTE IT / START + ASK / NUDGE ONLY
   // plus a "Next step" line, so the office can tell at a glance which stopped requests can be quoted.
   const DEC15_ON = !LIVE;
+  // Shorter review screen + email check (test page only until Bill approves it for customers): 1 the heading says it is the
+  // last step and that nothing has been sent yet, 2 the 12 to 14 lines become four boxes whose Edit opens the same lines,
+  // 3 the progress pill says "Last step", 4 an email address with hidden characters (dots from autofill) or a missing ending is caught.
+  const REVIEW2_ON = !LIVE;
+  let reviewOpen = '';   // which review box is open: '' | 'vehicles' | 'drivers' | 'coverage' | 'contact'
   const VCARD_URL = '/quote-shared/bill-layne-insurance.vcf';
   function officeOpenNow() {
     if (window.BLI_THANKS && typeof window.BLI_THANKS.officeOpenNow === 'function') return window.BLI_THANKS.officeOpenNow();
@@ -408,7 +413,7 @@
     if (['step_13', 'step_14', 'step_15'].includes(stepId)) return 'YOUR COVERAGE';
     if (stepId === 'step_17') return 'YOUR DRIVERS';
     if (stepId === 'step_18') return 'ALMOST DONE';
-    if (stepId === 'step_19') return 'REVIEW';
+    if (stepId === 'step_19') return REVIEW2_ON ? 'CHECK AND SEND' : 'REVIEW';
     return 'QUOTE RECEIVED';
   }
 
@@ -1608,6 +1613,15 @@
     const d = String(val || '').replace(/\D/g, '');
     return d.length === 10 && /^[2-9]\d\d[2-9]/.test(d) && !/^(\d)\1{9}$/.test(d);
   }
+  function emailOk(val) {
+    const em = String(val || '').trim();
+    if (!REVIEW2_ON) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em);
+    return em.length <= 254 && /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/.test(em) && !/\.\.|^\.|\.@/.test(em);
+  }
+  function emailErrorText(val) {
+    if (REVIEW2_ON && /[\u2022\u25CF\u2219\u00B7\u2026]|\*{2,}/.test(String(val || ''))) return 'Part of your email address is hidden by dots. Please clear the box and type the full address.';
+    return 'Please enter a valid email address.';
+  }
   function formatPhone(val) {
     const d = (val || '').replace(/\D/g, '').replace(/^[01]+/, '').slice(0, 10);
     if (d.length >= 6) return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
@@ -1783,7 +1797,7 @@
     if (about) about.hidden = currentStepId !== 'step_1';
     const el = document.getElementById('v2-chips');
     const list = enteredVehicles();
-    if (['step_20', 'step_13', 'step_14', 'step_15'].includes(currentStepId) || !list.length) { el.innerHTML = ''; return; }
+    if (['step_20', 'step_13', 'step_14', 'step_15'].includes(currentStepId) || (REVIEW2_ON && currentStepId === 'step_19') || !list.length) { el.innerHTML = ''; return; }
     const names = list.map(x => [x.v.year, x.v.make, x.v.model].filter(Boolean).join(' '));
     const count = list.length === 1 ? '1 vehicle' : `${list.length} vehicles`;
     el.innerHTML = `
@@ -1976,7 +1990,7 @@
     progLastIdx = idx; progLastPct = pct;
     document.getElementById('v2-progress-fill').style.width = pct + '%';
     document.getElementById('v2-progressbar').setAttribute('aria-valuenow', String(pct));
-    document.getElementById('v2-progress-label').textContent = `${pct}%`;
+    document.getElementById('v2-progress-label').textContent = (REVIEW2_ON && currentStepId === 'step_19') ? 'Last step' : `${pct}%`;
   }
 
   // Coverage help: a round "?" beside a label, or a text link under a heading. Wording lives in coverage-help.js.
@@ -2357,11 +2371,12 @@
     else if (currentStepId === 'step_11') {
       // On the normal path this screen sits in the middle of the form, so it must not read like the last step.
       const isDecContact = state.usedDecShortcut;
-      const contactHeading = DEC15_ON
+      const fixingContact = REVIEW2_ON && editingFromReview;   // opened from the review screen
+      const contactHeading = fixingContact ? 'Check your contact details' : DEC15_ON
         ? (isDecContact ? 'Almost done. Where should we send your quote?' : 'You&rsquo;re halfway there. Where should we send your quotes?')
         : (isDecContact ? 'Almost done. Who is this quote for?' : 'You&rsquo;re halfway there. Who is this quote for?');
-      const contactNext = isDecContact ? '' : '<strong>Next: driver details and the coverage you&rsquo;d like.</strong> ';
-      const contactBtn = isDecContact ? 'Continue &rarr;' : 'Next: driver details &rarr;';
+      const contactNext = (isDecContact || fixingContact) ? '' : '<strong>Next: driver details and the coverage you&rsquo;d like.</strong> ';
+      const contactBtn = fixingContact ? 'Save and go back' : isDecContact ? 'Continue &rarr;' : 'Next: driver details &rarr;';
       body = `
         <h1 class="v2-heading" tabindex="-1">${contactHeading}</h1>
         <p class="v2-sub">${contactNext}Only our local North Carolina team sees your details. We never sell your information.</p>
@@ -2959,11 +2974,76 @@
       }
       rows.push({ label: 'Notes', val: state.additional_notes || 'No notes', edit: 'step_18' });
 
+      // Four boxes: each shows a short summary, and its Edit opens the full lines (same edit targets as before).
+      const reviewGroups = !REVIEW2_ON ? [] : (() => {
+        const inGroup = { vehicles: [], drivers: [], coverage: [], contact: [] };
+        rows.forEach(r => {
+          const g = /^(Vehicles|VIN)/.test(r.label) ? 'vehicles'
+            : /Driver/.test(r.label) ? 'drivers'
+            : /^(Contact|Home Address|Own Home|Notes)$/.test(r.label) ? 'contact' : 'coverage';
+          inGroup[g].push(r);
+        });
+        const rec = (c, v) => (c === 'yes' && v === 'yes') ? 'accidents and tickets' : c === 'yes' ? 'accident or claim' : v === 'yes' ? 'ticket or violation' : 'no accidents or tickets';
+        const people = [`${state.driver_1_name || `${state.firstname} ${state.lastname}`.trim()}: ${rec(state.previous_claims, state.violations)}`]
+          .concat(state.has_other_drivers === 'yes' ? state.other_drivers.map(d => `${d.name || 'Unnamed driver'}: ${rec(d.claims, d.violations)}`) : []);
+        const photo = regPhotos.length > 0;
+        const cov = perVehicle()
+          ? state.vehicles.map((v, i) => `${vehLabel(v, i)}: ${vehCovShort(v)}`)
+          : [covLabel(state.coverage_choice) || 'Not selected'];
+        if (needsLimits() && state.liability_limits) cov.push(`Liability limits ${state.liability_limits}`);
+        if (!perVehicle() && state.coverage_choice === 'Full coverage') cov.push(`Deductibles: ${state.comp_deductible || 'Not sure'} comp, ${state.collision_deductible || 'Not sure'} collision`);
+        if (!perVehicle() && state.coverage_choice === 'Full coverage' && extrasPicked.length) cov.push(`Extras: ${extrasPicked.join(', ')}`);
+        cov.push(state.current_insurance === 'yes' ? `Insured now with ${state.current_carrier || 'another company'}` : 'Not insured now');
+        const reach = contactMethodLabel(state.contact_method);
+        return [
+          { key: 'vehicles', title: state.vehicles.length > 1 ? 'Vehicles' : 'Vehicle', lines: state.vehicles.map((v, i) => `${vehLabel(v, i)}${v.vin ? ' (VIN added)' : ''}`).concat(photo ? ['Registration photo attached'] : []), rows: inGroup.vehicles },
+          { key: 'drivers', title: people.length > 1 ? 'Drivers' : 'Driver', lines: people, rows: inGroup.drivers },
+          { key: 'coverage', title: 'Coverage', lines: cov, rows: inGroup.coverage },
+          { key: 'contact', title: 'Contact', lines: [`${state.phone}${reach ? ` (${reach} me)` : ''}`, state.email, `${state.street_address}, ${state.city}, ${state.state} ${state.zip_code}`].concat(state.additional_notes ? ['Note added'] : []), rows: inGroup.contact }
+        ];
+      })();
+      const reviewReach = { text: 'texts', email: 'emails', phone: 'calls you with' }[normalizeContactMethod(state.contact_method)] || 'sends';
+
+      const decAttach = !state.usedDecShortcut && FLOW2_ON && state.current_insurance === 'yes' ? `
+          <details style="max-width:640px;margin:0 auto 18px;text-align:left" ${uploadedFiles.some(f => (f._category || 'declarations') !== 'registration_or_id') ? 'open' : ''}>
+            <summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;color:#1d4ed8;font-size:15.5px;font-weight:700;text-decoration:underline">Attach your declarations page (optional)</summary>
+            <span class="v2-help" style="display:block;margin:4px 0 8px">Attach it so our team can match your coverages line by line.</span>
+            ${renderUploadWidget('step19', 'declarations')}
+          </details>
+        ` : '';
+
       body = `
+        ${REVIEW2_ON ? `
+        <h1 class="v2-heading">Last step: send it to us</h1>
+        <p class="v2-sub v2-r2-sub">Nothing is sent until you tap <strong>Send my quote request</strong>.</p>
+        <div class="v2-r2-next">A licensed North Carolina agent compares our carriers and ${reviewReach} your prices, usually within one business day. <strong>Free, no obligation.</strong></div>
+        <div class="v2-r2-list">
+          ${reviewGroups.map(g => {
+            const open = reviewOpen === g.key;
+            return `
+            <section class="v2-r2-card${open ? ' is-open' : ''}" aria-labelledby="v2-r2-${g.key}-h">
+              <div class="v2-r2-top">
+                <div class="v2-r2-text">
+                  <h2 class="v2-r2-title" id="v2-r2-${g.key}-h">${g.title}</h2>
+                  ${open ? '<p class="v2-r2-line">Pick what to change:</p>' : g.lines.map(l => `<p class="v2-r2-line">${escapeHtml(l)}</p>`).join('')}
+                </div>
+                <button type="button" class="v2-edit-btn" data-r2-toggle="${g.key}" aria-expanded="${open}" aria-label="${open ? 'Close' : 'Edit'} ${g.title.toLowerCase()}">${open ? 'Close' : 'Edit'}</button>
+              </div>
+              ${open ? `<div class="v2-r2-rows">${g.rows.map(r => `
+                <div class="v2-review-row">
+                  <div>
+                    <div class="v2-review-label">${r.label}</div>
+                    <div class="v2-review-val">${r.rawHtml ? r.val : escapeHtml(r.val)}</div>
+                  </div>
+                  <button type="button" class="v2-edit-btn" data-review-edit="${r.edit}" aria-label="${r.btn || 'Change'} ${r.label.toLowerCase()}">${r.btn === 'Add' ? 'Add' : 'Change'}</button>
+                </div>`).join('')}</div>` : ''}
+            </section>`;
+          }).join('')}
+        </div>` : `
         <h1 class="v2-heading">Review your quote request</h1>
-        <p class="v2-sub">Check your answers below. Tap Edit on any line to make a quick change.</p>
-        <div class="v2-review-list">
-          ${rows.map(r => `
+        <p class="v2-sub">Check your answers below. Tap Edit on any line to make a quick change.</p>`}
+        <div class="v2-review-list"${REVIEW2_ON && !regPhotos.length ? ' hidden' : ''}>
+          ${(REVIEW2_ON ? [] : rows).map(r => `
             <div class="v2-review-row">
               <div>
                 <div class="v2-review-label">${r.label}</div>
@@ -2986,13 +3066,7 @@
             </div>
           ` : ''}
         </div>
-        ${!state.usedDecShortcut && FLOW2_ON && state.current_insurance === 'yes' ? `
-          <details style="max-width:640px;margin:0 auto 18px;text-align:left" ${uploadedFiles.some(f => (f._category || 'declarations') !== 'registration_or_id') ? 'open' : ''}>
-            <summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;color:#1d4ed8;font-size:15.5px;font-weight:700;text-decoration:underline">Attach your declarations page (optional)</summary>
-            <span class="v2-help" style="display:block;margin:4px 0 8px">Attach it so our team can match your coverages line by line.</span>
-            ${renderUploadWidget('step19', 'declarations')}
-          </details>
-        ` : ''}
+        ${REVIEW2_ON ? '' : decAttach}
         ${!state.usedDecShortcut && !FLOW2_ON ? `
           <div style="max-width:640px;margin:0 auto 22px;text-align:left">
             <strong style="display:block;color:var(--ink);font-size:15px;margin-bottom:4px">Optional: Attach your declarations page</strong>
@@ -3005,6 +3079,7 @@
         <div class="v2-actions-stack">
           <button type="button" class="v2-btn-gold" id="v2-send-btn" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : 'Send my quote request'}</button>
         </div>
+        ${REVIEW2_ON ? decAttach : ''}
       `;
     }
 
@@ -3461,8 +3536,8 @@
           const bad = (state.dec_extra_drivers || []).findIndex(d => d && !d.removed && (d.name || '').trim() && !d.dob);
           if (bad >= 0) { showFieldError(`dec-x${bad}-mm`, `Please finish the date of birth for ${(state.dec_extra_drivers[bad].name || '').trim()}, or remove that driver.`); return; }
         }
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
-          showFieldError('email', 'Please enter a valid email address.');
+        if (!emailOk(em)) {
+          showFieldError('email', emailErrorText(em));
           return;
         }
         if (!normalizeContactMethod(state.contact_method)) {
@@ -3972,8 +4047,20 @@
     // Step 19 (Review)
     if (currentStepId === 'step_19') {
       bindUploadWidget('step19', 'declarations');
+      document.querySelectorAll('[data-r2-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.r2Toggle;
+          reviewOpen = reviewOpen === key ? '' : key;
+          const y = window.scrollY;
+          render();
+          window.scrollTo(0, y);
+          const again = document.querySelector(`[data-r2-toggle="${key}"]`);
+          if (again) again.focus({ preventScroll: true });
+        });
+      });
       document.querySelectorAll('[data-review-edit]').forEach(btn => {
         btn.addEventListener('click', () => {
+          reviewOpen = '';
           if (btn.dataset.reviewEdit === 'vehicles') { openVehSheet(btn); return; }   // straight to the vehicle list
           editingFromReview = true;
           historyStack.push(btn.dataset.reviewEdit);
@@ -3982,6 +4069,13 @@
       });
       const sendBtn = document.getElementById('v2-send-btn');
       if (sendBtn) sendBtn.addEventListener('click', async () => {
+        if (REVIEW2_ON && !emailOk(state.email)) {   // an address saved before the email check existed
+          editingFromReview = true;
+          historyStack.push('step_11');
+          await enterStep('step_11');
+          showFieldError('email', emailErrorText(state.email));
+          return;
+        }
         trackEvent('auto_v2_step_complete');
         const ok = await submitLiveQuote();
         if (ok) advanceToNext();
