@@ -32,9 +32,9 @@
   // last step and that nothing has been sent yet, 2 the 12 to 14 lines become four boxes whose Edit opens the same lines,
   // 3 the progress pill says "Last step", 4 an email address with hidden characters (dots from autofill) or a missing ending is caught.
   const REVIEW2_ON = true;   // live since 2026-12-10 (approved by Bill)
-  // Simpler last step from Bill's 2026-12-10 design (test page only until he approves it): "Ready to send your request?",
+  // Simpler last step from Bill's 2026-12-10 design. Live on both pages: "Ready to send your request?",
   // one "Review your answers" box whose rows open on a tap, "Step 5 of 5", and on phones a full-width Send with Back under it.
-  const REVIEW3_ON = REVIEW2_ON && !LIVE;
+  const REVIEW3_ON = REVIEW2_ON;   // live since 2026-12-10 (approved by Bill)
   let reviewOpen = '';   // which review box is open: '' | 'vehicles' | 'drivers' | 'coverage' | 'contact'
   const VCARD_URL = '/quote-shared/bill-layne-insurance.vcf';
   function officeOpenNow() {
