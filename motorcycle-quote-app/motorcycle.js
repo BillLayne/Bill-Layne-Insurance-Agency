@@ -38,6 +38,12 @@
     'Kawasaki': ['Brute Force', 'Mule', 'Teryx', 'KRX 1000', 'KLX', 'KX250'], 'Kubota': ['RTV-X900', 'RTV-X1100C', 'RTV-XG850 Sidekick', 'RTV520'],
     'John Deere': ['Gator XUV835M', 'Gator XUV590', 'Gator HPX', 'Gator TX'], 'Suzuki': ['KingQuad 400', 'KingQuad 500', 'KingQuad 750', 'DR-Z400', 'RM-Z250'] };
   const ALSO_MAKES_CARS = ['Honda', 'Suzuki', 'BMW'];   // for these, only the motorcycle list is asked for, so no car models appear
+  // Visitors from the golf cart page (?src=golf_cart...): 'Other / discuss' is shown as a golf cart. The office script receives the same value as before.
+  const GOLF = /^golf_cart/.test(srcParam), GOLF_TYPE = 'Other / discuss';
+  const MAKES_GOLF = ['Club Car', 'E-Z-GO', 'Yamaha', 'ICON', 'Evolution', 'Bintelli', 'Star EV', 'GEM'];
+  const isGolf = v => GOLF && v.type === GOLF_TYPE;
+  const makesFor = v => isGolf(v) ? MAKES_GOLF : OFFROAD.includes(v.type) ? MAKES_OFF : MAKES_ROAD;
+  if (GOLF) { TYPES.unshift([GOLF_TYPE, 'Golf cart or low-speed vehicle']); TYPES.pop(); NOUN[GOLF_TYPE] = 'cart'; OFFROAD.push(GOLF_TYPE); TAGGABLE.push(GOLF_TYPE); }
   const MAX_YEAR = new Date().getFullYear() + 1;
   const TOP_YEARS = Array.from({ length: 18 }, (_, i) => String(MAX_YEAR - i));
   const DROPDOWN_YEARS = Array.from({ length: MAX_YEAR - 1981 + 1 }, (_, i) => String(MAX_YEAR - i));
@@ -52,7 +58,8 @@
     'Scooter / moped': '<path d="M27 18h20a2 2 0 0 1 2 2v3H25v-3a2 2 0 0 1 2-2z" fill="#f5b921" stroke="none"/><circle cx="22" cy="36" r="6.500"/><circle cx="76" cy="36" r="6.500"/><path d="M22 36q-2-12 12-12h12v8h18l8-20"/><path d="M28 23h18"/><path d="M68 12h8"/><path d="M72 12l4 24"/><path d="M14 30q4-7 14-7"/>',
     'Other / discuss': '<circle cx="24" cy="34" r="8"/><circle cx="72" cy="34" r="8"/><path d="M24 34h48"/><text x="48" y="22" text-anchor="middle" font-size="20" font-weight="800" fill="currentColor" stroke="none" font-family="inherit">?</text>'
   };
-  const TYPE_HINT = { 'Motorcycle / trike': 'Street bikes and three-wheelers', 'ATV': 'You sit on top, handlebars', 'Side-by-side / UTV': 'Seats side by side, steering wheel', 'Dirt bike': 'Off-road bike', 'Scooter / moped': 'Step-through, small engine' };
+  if (GOLF) TYPE_ART[GOLF_TYPE] = '<path d="M22 25h14v7H22zM44 25h14v7H44z" fill="#f5b921" stroke="none"/><circle cx="24" cy="37" r="6"/><circle cx="72" cy="37" r="6"/><path d="M14 8h54"/><path d="M18 8v18M64 8l8 18"/><path d="M12 34v-6h48l12-2 10 4v5"/><path d="M30 37h36"/><path d="M60 26l-3-7"/>';
+  const TYPE_HINT = { 'Motorcycle / trike': 'Street bikes and three-wheelers', 'ATV': 'You sit on top, handlebars', 'Side-by-side / UTV': 'Seats side by side, steering wheel', 'Dirt bike': 'Off-road bike', 'Scooter / moped': 'Step-through, small engine', ...(GOLF ? { [GOLF_TYPE]: 'With or without a license plate' } : {}) };
   const typeTile = ([v, t], current) => `<button type="button" class="v2-tile compact ${current === v ? 'is-selected' : ''}" aria-pressed="${current === v}" data-val="${esc(v)}" style="flex-direction:column;gap:2px;padding:8px 8px 9px">
       <svg viewBox="0 0 96 48" width="92" height="46" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block;color:#05203d">${TYPE_ART[v]}${GROUND}</svg>
       <span>${esc(t)}</span>${TYPE_HINT[v] ? `<small style="display:block;font-size:12.5px;font-weight:600;line-height:1.25;color:#334155">${TYPE_HINT[v]}</small>` : ''}</button>`;
@@ -100,6 +107,7 @@
   const popularModels = v => ['Motorcycle / trike', 'ATV', 'Side-by-side / UTV', 'Dirt bike'].includes(v.type) ? ((OFFROAD.includes(v.type) ? MODELS_OFF : MODELS_ROAD)[v.make] || []) : [];
   const allModels = v => modelCache[v.make + '|' + v.year] || [];
   function loadModels(v) {
+    if (isGolf(v)) return;   // the federal list has no golf carts; the customer types the model
     const key = v.make + '|' + v.year;
     if (modelCache[key] || !v.make || !/^\d{4}$/.test(v.year) || Number(v.year) < 1981 || location.protocol === 'file:') { loadingModels = false; return; }
     loadingModels = true;
@@ -194,9 +202,9 @@
   }
   function sequence() {
     const seq = [];
-    state.vehicles.forEach((v, i) => { seq.push('type:' + i, 'make:' + i, 'year:' + i, 'model:' + i, 'cc:' + i, 'owned:' + i); if (TAGGABLE.includes(v.type)) seq.push('tag:' + i); seq.push('use:' + i, 'kept:' + i, 'vdetails:' + i); });
+    state.vehicles.forEach((v, i) => { seq.push('type:' + i, 'make:' + i, 'year:' + i, 'model:' + i); if (!isGolf(v)) seq.push('cc:' + i); seq.push('owned:' + i); if (TAGGABLE.includes(v.type)) seq.push('tag:' + i); seq.push('use:' + i, 'kept:' + i, 'vdetails:' + i); });
     seq.push('vmore', 'contact', 'address');
-    state.riders.forEach((r, j) => { if (j > 0) seq.push('rwho:' + j); seq.push('license:' + j); if (!allOffroad()) seq.push('endorse:' + j); seq.push('course:' + j, 'record:' + j); });
+    state.riders.forEach((r, j) => { if (j > 0) seq.push('rwho:' + j); seq.push('license:' + j); if (!allOffroad()) seq.push('endorse:' + j); if (!state.vehicles.every(isGolf)) seq.push('course:' + j); seq.push('record:' + j); });
     seq.push('rmore', 'insured');
     if (state.currently_insured === 'Yes') { seq.push('carrier'); if (HANDY_ON) seq.push('handy'); if (!usedDec()) seq.push('renewal'); }
     if (usedDec()) { seq.push('extras', 'review', 'done'); return seq; }   // the declarations page answers the rest
@@ -308,7 +316,7 @@
         ${TYPE_ART_ON ? `<div class="v2-grid-2">${TYPES.map(t => typeTile(t, v.type)).join('')}</div>` : tiles(TYPES, v.type, 2, true)}`;
 
       case 'make': {
-        const list = OFFROAD.includes(v.type) ? MAKES_OFF : MAKES_ROAD, known = list.includes(v.make), otherOn = otherMakeOpen || (!!v.make && !known);
+        const list = makesFor(v), known = list.includes(v.make), otherOn = otherMakeOpen || (!!v.make && !known);
         return `
         <h1 class="v2-heading">Who makes your ${noun(v)}?</h1>
         <p class="v2-sub">Tap the brand.</p>
@@ -372,7 +380,7 @@
       case 'tag': return `
         <h1 class="v2-heading">Will your ${noun(v)} have a license tag to drive on the road?</h1>
         <p class="v2-sub">A North Carolina license plate, now or soon.</p>
-        ${tiles(TAG, v.road_tag, 1, true)}
+        ${tiles(isGolf(v) ? TAG.map(([a, b]) => a === 'No' ? [a, 'No, it won’t have a tag'] : [a, b]) : TAG, v.road_tag, 1, true)}
         ${why('One that is tagged for the road is quoted differently from one that stays off-road. Knowing up front gets you the right quote the first time.')}`;
 
       case 'use': return `
@@ -633,8 +641,8 @@
     const s = state, off = allOffroad();
     const ans = x => x || 'Not sure';
     const extraNotes = [], tagNotes = [];
-    s.vehicles.forEach((v, i) => { if (!TAGGABLE.includes(v.type)) return; const a = v.road_tag || 'Not sure';
-      tagNotes.push(a === 'Yes' ? `*** LICENSE TAG FOR ROAD USE: YES - Vehicle ${i + 1} (${vName(v)}). Quote as tagged for the road. ***` : `License tag for road use, Vehicle ${i + 1} (${vName(v)}): ${a === 'No' ? 'No, off-road only' : 'Not sure - ask'}.`); });
+    s.vehicles.forEach((v, i) => { if (!TAGGABLE.includes(v.type)) return; const a = v.road_tag || 'Not sure'; if (isGolf(v)) tagNotes.push(`Vehicle ${i + 1} is a GOLF CART or LOW-SPEED VEHICLE (from the golf cart page).`);
+      tagNotes.push(a === 'Yes' ? `*** LICENSE TAG FOR ROAD USE: YES - Vehicle ${i + 1} (${vName(v)}). Quote as tagged for the road. ***` : `License tag for road use, Vehicle ${i + 1} (${vName(v)}): ${a === 'No' ? (isGolf(v) ? 'No tag' : 'No, off-road only') : 'Not sure - ask'}.`); });
     if (s.start_choice === 'none' || !s.effective_date) extraNotes.push('Start date: not sure yet. Today’s date was sent as a placeholder.');
     if (s.coverage !== 'Liability only') {
       const ce = s.custom_equipment === 'Yes' ? 'YES' + (s.custom_value ? ', worth about ' + s.custom_value : ', value not given') : s.custom_equipment === 'No' ? 'No, it is stock' : 'Help me decide';
@@ -796,7 +804,7 @@
     // Tap-one-and-move-on screens
     each('#stage [data-val]:not([data-chip])', b => b.addEventListener('click', () => {
       const x = b.dataset.val, v = V(), r = R();
-      if (s === 'type') return pick(b, () => { if (v.type !== x) { const offWas = OFFROAD.includes(v.type), offNow = OFFROAD.includes(x); if (v.type && offWas !== offNow) v.make = ''; } v.type = x; if (!TAGGABLE.includes(x)) v.road_tag = ''; });
+      if (s === 'type') return pick(b, () => { if (v.type !== x) { const offWas = OFFROAD.includes(v.type), offNow = OFFROAD.includes(x); if (v.type && (offWas !== offNow || GOLF)) v.make = ''; } v.type = x; if (!TAGGABLE.includes(x)) v.road_tag = ''; });
       if (s === 'make') { otherMakeOpen = false; return pick(b, () => { if (v.make !== x) v.model = ''; v.make = x; }); }
       if (s === 'year') return pick(b, () => { if (v.year !== x) v.model = ''; v.year = x; });
       if (s === 'model') return pick(b, () => { v.model = x; });
@@ -834,7 +842,7 @@
     each('[data-ta]', t => t.addEventListener('input', () => { chipTarget()[t.dataset.ta] = t.value; save(); }));
 
     // Make: another brand
-    each('[data-make-other]', b => b.addEventListener('click', () => { otherMakeOpen = true; const v = V(); if ((OFFROAD.includes(v.type) ? MAKES_OFF : MAKES_ROAD).includes(v.make)) v.make = ''; render(); const o = $('mc-other-make'); if (o) o.focus(); }));
+    each('[data-make-other]', b => b.addEventListener('click', () => { otherMakeOpen = true; const v = V(); if (makesFor(v).includes(v.make)) v.make = ''; render(); const o = $('mc-other-make'); if (o) o.focus(); }));
     on('mc-other-make-next', () => { const m = oneLine(val('mc-other-make')); if (!m) { showErr('Please enter the brand.'); return; } const v = V(); if (v.make !== m) v.model = ''; v.make = m; otherMakeOpen = false; save(); fireFormStart(); next(); });
 
     const yearDd = $('mc-year-dd');
