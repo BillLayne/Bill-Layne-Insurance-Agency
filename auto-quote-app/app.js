@@ -28,10 +28,10 @@
   // "Where should we send your quotes?", 2 the partial-request email starts with QUOTE IT / START + ASK / NUDGE ONLY
   // plus a "Next step" line, so the office can tell at a glance which stopped requests can be quoted.
   const DEC15_ON = !LIVE;
-  // Shorter review screen + email check (test page only until Bill approves it for customers): 1 the heading says it is the
+  // Shorter review screen + email check. Live on both pages: 1 the heading says it is the
   // last step and that nothing has been sent yet, 2 the 12 to 14 lines become four boxes whose Edit opens the same lines,
   // 3 the progress pill says "Last step", 4 an email address with hidden characters (dots from autofill) or a missing ending is caught.
-  const REVIEW2_ON = !LIVE;
+  const REVIEW2_ON = true;   // live since 2026-12-10 (approved by Bill)
   let reviewOpen = '';   // which review box is open: '' | 'vehicles' | 'drivers' | 'coverage' | 'contact'
   const VCARD_URL = '/quote-shared/bill-layne-insurance.vcf';
   function officeOpenNow() {
@@ -1337,6 +1337,11 @@
     render();
     if (!hadPendingAlert) {
       window.scrollTo({ top: 0, behavior: 'instant' });
+      // After the browser's Back button, the browser puts the old scroll position back a moment later, which hid the
+      // Send button above the screen. Go to the top once more after it has done so.
+      if (REVIEW2_ON && currentStepId === 'step_19' && opts && opts.fromPopstate) {
+        [60, 250].forEach(ms => setTimeout(() => { if (currentStepId === 'step_19') window.scrollTo({ top: 0, behavior: 'instant' }); }, ms));
+      }
     }
   }
 
@@ -3081,6 +3086,7 @@
             ${renderUploadWidget('step19', 'declarations')}
           </div>
         ` : ''}
+        ${REVIEW2_ON ? `<div class="v2-actions-stack v2-r2-send2"><button type="button" class="v2-btn-gold" id="v2-send-btn-2" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : 'Send my quote request'}</button></div>` : ''}
         ${REVIEW2_ON ? decAttach : ''}
         <div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div>
         ${REVIEW2_ON ? '' : sendBlock}
@@ -4072,6 +4078,8 @@
         });
       });
       const sendBtn = document.getElementById('v2-send-btn');
+      const sendBtn2 = document.getElementById('v2-send-btn-2');   // same button again under the four boxes (hidden on phones)
+      if (sendBtn2 && sendBtn) sendBtn2.addEventListener('click', () => sendBtn.click());
       if (sendBtn) sendBtn.addEventListener('click', async () => {
         if (REVIEW2_ON && !emailOk(state.email)) {   // an address saved before the email check existed
           editingFromReview = true;
