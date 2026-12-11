@@ -32,6 +32,9 @@
   // last step and that nothing has been sent yet, 2 the 12 to 14 lines become four boxes whose Edit opens the same lines,
   // 3 the progress pill says "Last step", 4 an email address with hidden characters (dots from autofill) or a missing ending is caught.
   const REVIEW2_ON = true;   // live since 2026-12-10 (approved by Bill)
+  // Simpler last step from Bill's 2026-12-10 design (test page only until he approves it): "Ready to send your request?",
+  // one "Review your answers" box whose rows open on a tap, "Step 5 of 5", and on phones a full-width Send with Back under it.
+  const REVIEW3_ON = REVIEW2_ON && !LIVE;
   let reviewOpen = '';   // which review box is open: '' | 'vehicles' | 'drivers' | 'coverage' | 'contact'
   const VCARD_URL = '/quote-shared/bill-layne-insurance.vcf';
   function officeOpenNow() {
@@ -413,7 +416,7 @@
     if (['step_13', 'step_14', 'step_15'].includes(stepId)) return 'YOUR COVERAGE';
     if (stepId === 'step_17') return 'YOUR DRIVERS';
     if (stepId === 'step_18') return 'ALMOST DONE';
-    if (stepId === 'step_19') return REVIEW2_ON ? 'CHECK AND SEND' : 'REVIEW';
+    if (stepId === 'step_19') return REVIEW3_ON ? '' : REVIEW2_ON ? 'CHECK AND SEND' : 'REVIEW';
     return 'QUOTE RECEIVED';
   }
 
@@ -1995,7 +1998,8 @@
     progLastIdx = idx; progLastPct = pct;
     document.getElementById('v2-progress-fill').style.width = pct + '%';
     document.getElementById('v2-progressbar').setAttribute('aria-valuenow', String(pct));
-    document.getElementById('v2-progress-label').textContent = (REVIEW2_ON && currentStepId === 'step_19') ? 'Last step' : `${pct}%`;
+    document.getElementById('v2-progress-label').textContent = (REVIEW2_ON && currentStepId === 'step_19') ? (REVIEW3_ON ? 'Step 5 of 5' : 'Last step') : `${pct}%`;
+    document.body.classList.toggle('v2-r3', REVIEW3_ON && currentStepId === 'step_19');
   }
 
   // Coverage help: a round "?" beside a label, or a text link under a heading. Wording lives in coverage-help.js.
@@ -3001,10 +3005,10 @@
         cov.push(state.current_insurance === 'yes' ? `Insured now with ${state.current_carrier || 'another company'}` : 'Not insured now');
         const reach = contactMethodLabel(state.contact_method);
         return [
-          { key: 'vehicles', title: state.vehicles.length > 1 ? 'Vehicles' : 'Vehicle', lines: state.vehicles.map((v, i) => `${vehLabel(v, i)}${v.vin ? ' (VIN added)' : ''}`).concat(photo ? ['Registration photo attached'] : []), rows: inGroup.vehicles },
-          { key: 'drivers', title: people.length > 1 ? 'Drivers' : 'Driver', lines: people, rows: inGroup.drivers },
-          { key: 'coverage', title: 'Coverage', lines: cov, rows: inGroup.coverage },
-          { key: 'contact', title: 'Contact', lines: [`${state.phone}${reach ? ` (${reach} me)` : ''}`, state.email, `${state.street_address}, ${state.city}, ${state.state} ${state.zip_code}`].concat(state.additional_notes ? ['Note added'] : []), rows: inGroup.contact }
+          { key: 'vehicles', title: (REVIEW3_ON || state.vehicles.length > 1) ? 'Vehicles' : 'Vehicle', short: state.vehicles.length > 1 ? `${state.vehicles.length} vehicles` : vehLabel(state.vehicles[0] || {}, 0), lines: state.vehicles.map((v, i) => `${vehLabel(v, i)}${v.vin ? ' (VIN added)' : ''}`).concat(photo ? ['Registration photo attached'] : []), rows: inGroup.vehicles },
+          { key: 'drivers', title: (REVIEW3_ON || people.length > 1) ? 'Drivers' : 'Driver', short: people.length > 1 ? `${people.length} drivers` : '1 driver', lines: people, rows: inGroup.drivers },
+          { key: 'coverage', title: 'Coverage', short: 'View your selections', lines: cov, rows: inGroup.coverage },
+          { key: 'contact', title: 'Contact', short: `${state.phone}${reach ? ` (${reach} me)` : ''}`, lines: [`${state.phone}${reach ? ` (${reach} me)` : ''}`, state.email, `${state.street_address}, ${state.city}, ${state.state} ${state.zip_code}`].concat(state.additional_notes ? ['Note added'] : []), rows: inGroup.contact }
         ];
       })();
       const reviewReach = { text: 'texts', email: 'emails', phone: 'calls you with' }[normalizeContactMethod(state.contact_method)] || 'sends';
@@ -3012,7 +3016,7 @@
       const sendBlock = `
         ${submitErrorMsg ? `<div id="v2-submit-err" class="v2-error" role="alert" tabindex="-1" style="max-width:580px;margin:10px auto">${escapeHtml(submitErrorMsg)}</div>` : ''}
         <div class="v2-actions-stack">
-          <button type="button" class="v2-btn-gold" id="v2-send-btn" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : 'Send my quote request'}</button>
+          <button type="button" class="v2-btn-gold" id="v2-send-btn" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : `Send my quote request${REVIEW3_ON ? ' &rarr;' : ''}`}</button>
         </div>`;
       const decAttach = !state.usedDecShortcut && FLOW2_ON && state.current_insurance === 'yes' ? `
           <details style="max-width:640px;margin:0 auto 18px;text-align:left" ${uploadedFiles.some(f => (f._category || 'declarations') !== 'registration_or_id') ? 'open' : ''}>
@@ -3023,7 +3027,32 @@
         ` : '';
 
       body = `
-        ${REVIEW2_ON ? `
+        ${REVIEW3_ON ? `
+        <h1 class="v2-heading">Ready to send your request?</h1>
+        <p class="v2-sub v2-r3-sub">Our local team compares options and usually ${reviewReach} your quotes within one business day.</p>
+        <p class="v2-r3-free">Free, no obligation.</p>
+        ${sendBlock}
+        <section class="v2-r3-box" aria-labelledby="v2-r3-h">
+          <h2 class="v2-r3-h" id="v2-r3-h">Review your answers</h2>
+          ${reviewGroups.map(g => {
+            const open = reviewOpen === g.key;
+            return `
+            <div class="v2-r3-item${open ? ' is-open' : ''}">
+              <button type="button" class="v2-r3-row" data-r2-toggle="${g.key}" aria-expanded="${open}" aria-controls="v2-r3-${g.key}">
+                <span class="v2-r3-text"><span class="v2-r3-title">${g.title}</span><span class="v2-r3-short">${escapeHtml(g.short)}</span></span>
+                <svg class="v2-r3-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>
+              </button>
+              <div class="v2-r3-rows" id="v2-r3-${g.key}"${open ? '' : ' hidden'}>${!open ? '' : g.rows.map(r => `
+                <div class="v2-review-row">
+                  <div>
+                    <div class="v2-review-label">${r.label}</div>
+                    <div class="v2-review-val">${r.rawHtml ? r.val : escapeHtml(r.val)}</div>
+                  </div>
+                  <button type="button" class="v2-edit-btn" data-review-edit="${r.edit}" aria-label="${r.btn === 'Add' ? 'Add' : 'Change'} ${r.label.toLowerCase()}">${r.btn === 'Add' ? 'Add' : 'Change'}</button>
+                </div>`).join('')}</div>
+            </div>`;
+          }).join('')}
+        </section>` : REVIEW2_ON ? `
         <h1 class="v2-heading">Last step: send it to us</h1>
         <p class="v2-sub v2-r2-sub">Nothing is sent until you tap <strong>Send my quote request</strong>.</p>
         <div class="v2-r2-next">A licensed North Carolina agent compares our carriers and ${reviewReach} your prices, usually within one business day. <strong>Free, no obligation.</strong></div>
@@ -3086,7 +3115,7 @@
             ${renderUploadWidget('step19', 'declarations')}
           </div>
         ` : ''}
-        ${REVIEW2_ON ? `<div class="v2-actions-stack v2-r2-send2"><button type="button" class="v2-btn-gold" id="v2-send-btn-2" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : 'Send my quote request'}</button></div>` : ''}
+        ${REVIEW2_ON ? `<div class="v2-actions-stack v2-r2-send2"><button type="button" class="v2-btn-gold" id="v2-send-btn-2" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : `Send my quote request${REVIEW3_ON ? ' &rarr;' : ''}`}</button></div>` : ''}
         ${REVIEW2_ON ? decAttach : ''}
         <div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div>
         ${REVIEW2_ON ? '' : sendBlock}
@@ -3155,7 +3184,7 @@
       `;
     }
 
-    const eyebrowHtml = `<div class="v2-eyebrow">${getEyebrow(currentStepId)}</div>`;
+    const eyebrowHtml = getEyebrow(currentStepId) ? `<div class="v2-eyebrow">${getEyebrow(currentStepId)}</div>` : '';
     const animCls = animateNextRender ? 'v2-step-enter' : '';
     animateNextRender = false;
     stage.innerHTML = `<div class="${animCls}">${backBar}${eyebrowHtml}${body}</div>`;
