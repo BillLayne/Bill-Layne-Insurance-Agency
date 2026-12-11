@@ -22,7 +22,7 @@
   const FIX3_ON = true;   // live since 2026-11-22 (approved by Bill)
   // Thank-you screen and photo/VIN screen changes. Live on both pages:
   // 1 the thank-you screen says what happens next, worded by whether the office is open (Monday to Friday, 9 to 5 Eastern),
-  // 2 a "Save our number" link adds the agency to the customer's contacts, 3 the photo/VIN screen leads with a plain skip tile.
+  // 2 a "Save our number" link adds the agency to the customer's contacts, 3 the photo/VIN screen leads with a skip button.
   const THANKS2_ON = true;   // live since 2026-11-23 (approved by Bill)
   // Dec 15 release (test page only until Bill approves it for customers): 1 the contact screen asks
   // "Where should we send your quotes?", 2 the partial-request email starts with QUOTE IT / START + ASK / NUDGE ONLY
@@ -1592,8 +1592,10 @@
     const bar = document.getElementById('v2-mobile-bar');
     if (!bar) return;
     const showBack = historyStack.length > 1 && currentStepId !== 'step_20';
+    // Photo/VIN screen: the bar always presses Continue; with nothing added it reads "Skip this step" (same result).
+    const s18Next = document.getElementById('v2-step18-skip-top') ? document.getElementById('v2-step18-next') : null;
     // Find primary action button on current screen (if any)
-    const primaryBtn = document.querySelector('#stage .v2-btn-gold:not(a):not(#v2-resume-btn)');
+    const primaryBtn = s18Next || document.querySelector('#stage .v2-btn-gold:not(a):not(#v2-resume-btn)');
     if (!showBack && !primaryBtn) {
       bar.hidden = true;
       bar.innerHTML = '';
@@ -1604,7 +1606,7 @@
     bar.hidden = false;
     bar.innerHTML = `
       ${showBack ? '<button type="button" class="v2-mobile-back" id="v2-m-back">&larr; Back</button>' : ''}
-      ${primaryBtn ? `<button type="button" class="v2-btn-gold v2-mobile-next" id="v2-m-next">${primaryBtn.innerHTML}</button>` : ''}
+      ${primaryBtn ? `<button type="button" class="v2-btn-gold v2-mobile-next" id="v2-m-next">${s18Next ? step18BarLabel() : primaryBtn.innerHTML}</button>` : ''}
     `;
     const mBack = document.getElementById('v2-m-back');
     if (mBack) mBack.addEventListener('click', goBack);
@@ -1792,6 +1794,25 @@
 
   // ─── VEHICLES: one compact button at the top, a slide-up list to edit or remove ───
   // Replaces the row of vehicle pills, which pushed the question down the screen on phones.
+  // Photo/VIN screen (Bill, 2026-12-11): only one yellow button at a time. Nothing added yet = the skip button is
+  // yellow, so nobody stops to hunt for a VIN. Once a photo, VIN or note is there = Continue is yellow instead.
+  function step18HasExtras() {
+    const box = document.getElementById('v2-vin-boxes');
+    const typed = !!box && Array.from(box.querySelectorAll('input')).some(el => el.value.trim());
+    return typed || state.vehicles.some(v => v && v.vin) || !!(state.additional_notes || '').trim()
+      || uploadedFiles.some(f => f._category === 'registration_or_id');
+  }
+  function step18BarLabel() { return step18HasExtras() ? 'Continue to review &rarr;' : 'Skip this step &rarr;'; }
+  function syncStep18Buttons() {
+    const top = document.getElementById('v2-step18-skip-top');
+    const next = document.getElementById('v2-step18-next');
+    if (!top || !next) return;
+    const extras = step18HasExtras();
+    top.classList.toggle('v2-btn-gold', !extras); top.classList.toggle('v2-btn-outline', extras);
+    next.classList.toggle('v2-btn-gold', extras); next.classList.toggle('v2-btn-outline', !extras);
+    const bar = document.getElementById('v2-m-next');
+    if (bar) bar.innerHTML = step18BarLabel();
+  }
   let vinBoxesOpen = false;   // step 18: the typed-VIN boxes stay folded away until asked for
   let vehSheetEl = null, vehSheetOpen = false, vehSheetPushed = false, vehSheetSkipPop = false, vehSheetAfterPop = null, vehSheetTrigger = null;
 
@@ -2882,8 +2903,8 @@
         <p class="v2-sub">${isDecPath ? 'Optional — add any questions or extra vehicles.' : 'Nothing handy? Skip it. Our team can usually look it up.'}</p>
         <div class="v2-col">
           ${!isDecPath && THANKS2_ON ? `
-            <button type="button" class="v2-tile compact" id="v2-step18-skip-top" style="width:100%;min-height:56px"><span>I don&rsquo;t have it handy. Skip this step &rarr;</span></button>
-            <div class="v2-skip-or" style="text-align:center;font-size:14px;font-weight:700;color:#5b6b80;letter-spacing:.04em;text-transform:uppercase">or add it now</div>` : ''}
+            <button type="button" class="${step18HasExtras() ? 'v2-btn-outline' : 'v2-btn-gold'} v2-s18-btn" id="v2-step18-skip-top"><span>I don&rsquo;t have it handy. Skip this step &rarr;</span></button>
+            <div class="v2-skip-or" style="margin:18px 0 14px;text-align:center;font-size:14px;font-weight:700;color:#5b6b80;letter-spacing:.04em;text-transform:uppercase">or add it now</div>` : ''}
           ${!isDecPath ? `
             <div class="v2-field">
               <label>Snap a photo of your registration or insurance card</label>
@@ -2912,7 +2933,7 @@
           ${isDecPath ? '<div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div>' : ''}
           ${submitErrorMsg && isDecPath ? `<div id="v2-submit-err" class="v2-error" role="alert" tabindex="-1">${escapeHtml(submitErrorMsg)}</div>` : ''}
           <div class="v2-actions-stack">
-            <button type="button" class="v2-btn-gold" id="v2-step18-next" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : (isDecPath ? 'Send my quote request' : 'Continue to review &rarr;')}</button>
+            <button type="button" class="${!isDecPath && THANKS2_ON && !step18HasExtras() ? 'v2-btn-outline' : 'v2-btn-gold'} v2-s18-btn" id="v2-step18-next" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : (isDecPath ? 'Send my quote request' : 'Continue to review &rarr;')}</button>
             ${THANKS2_ON && !isDecPath ? '' : `<button type="button" class="v2-btn-outline" style="width:100%" id="v2-step18-skip" ${submittingLive ? 'disabled' : ''}>${isDecPath ? 'Skip note &amp; send my quote request' : 'Skip for now'}</button>`}
           </div>
         </div>
@@ -4018,11 +4039,15 @@
       render();
       if (vinBoxesOpen) { const first = document.getElementById('vin-0'); if (first) { try { first.focus(); } catch (_) {} } }
     });
+    const vinBoxes = document.getElementById('v2-vin-boxes');
+    if (vinBoxes) vinBoxes.addEventListener('input', syncStep18Buttons);
+    syncStep18Buttons();
     const notesInput = document.getElementById('additional_notes');
     if (notesInput) {
       notesInput.addEventListener('input', () => {
         state.additional_notes = notesInput.value;
         saveSessionState();
+        syncStep18Buttons();
       });
     }
     document.querySelectorAll('[data-contact-pref]').forEach(btn => {
