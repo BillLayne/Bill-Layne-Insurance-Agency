@@ -779,7 +779,7 @@
             { title: LL ? 'Rental property' : 'Home', short: s.property_address, ids: ['address', 'own', 'rental', 'llown', 'ptype', 'year', 'sqft', 'construction', 'rooftype', 'units', 'tenant', 'manager'] },
             { title: 'Insurance and claims', short: s.current_insurance === 'yes' ? 'Insured now' + (s.current_carrier ? ' with ' + s.current_carrier : '') : 'View your answers', ids: ['insured', 'claims', 'handy', 'current'] },
             { title: 'Coverage', short: 'View your selections', ids: ['dwelling', 'deductible', 'extras', 'household'] }],
-          extra: '<div class="v2-turnstile-wrap" id="hq-turnstile"></div>', fine: 'Requesting a quote does not bind, change or cancel coverage.' });
+          underSend: '<p class="v2-r3-ask" id="hq-check-ask" hidden>One quick check: tick the box below and your request will send by itself.</p><div class="v2-turnstile-wrap" id="hq-turnstile"></div>', fine: 'Requesting a quote does not bind, change or cancel coverage.' });
         return `
         <h1 class="v2-heading">Review your quote request</h1>
         <p class="v2-sub">Tap Edit to change anything, then send.</p>
@@ -898,11 +898,15 @@
     state.used_dec = false; state.dec_choice = ''; save(); return true;
   }
   // Starts the security check on the review screen. Called on every draw, and again while Send waits, in case its script loaded late.
+  let boxNeeded = false;   // Cloudflare is showing its "Verify you are human" box and waiting for a tap
   function mountCheck() {
     const slot = $('hq-turnstile');
     if (slot && window.turnstile && typeof window.turnstile.render === 'function' && !slot.dataset.mounted) {
       slot.dataset.mounted = '1';
-      try { window.turnstile.render(slot, { sitekey: TURNSTILE_SITE_KEY, callback: t => { turnstileToken = t; }, 'expired-callback': () => { turnstileToken = ''; } }); } catch (_) {}
+      // On the new last step the check stays out of sight unless Cloudflare wants the customer to tick its box.
+      const quiet = window.BLILastStep ? { appearance: 'interaction-only', 'before-interactive-callback': () => { boxNeeded = true; }, 'after-interactive-callback': () => { boxNeeded = false; } } : {};
+      boxNeeded = false;
+      try { window.turnstile.render(slot, Object.assign({ sitekey: TURNSTILE_SITE_KEY, callback: t => { turnstileToken = t; boxNeeded = false; }, 'expired-callback': () => { turnstileToken = ''; } }, quiet)); } catch (_) {}
     }
   }
   async function send() {
@@ -911,11 +915,18 @@
     if (decFilesLost()) { stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
     if (window.BLILastStep && !turnstileToken) {   // the security check is still running: wait for it instead of asking the customer to tap again
       sending = true; BLILastStep.busy('hq-send');
-      await BLILastStep.waitFor(() => { mountCheck(); return turnstileToken; }, 12000);
+      await BLILastStep.waitFor(() => {
+        mountCheck();
+        const ask = $('hq-check-ask');
+        if (boxNeeded && ask && ask.hidden) { ask.hidden = false; ask.scrollIntoView({ block: 'center' }); }   // bring the box into view
+        return turnstileToken || stepId !== 'review';
+      }, () => boxNeeded ? 90000 : 12000);
       sending = false;
       if (stepId !== 'review') return;   // the customer tapped Back while it waited
     }
-    if (!turnstileToken) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.' + (window.BLILastStep ? ' Or call us at (336) 835-1993.' : ''); render(); return; }
+    if (!turnstileToken) { sendError = !window.BLILastStep ? 'Please wait a moment for the security check to finish, then tap Send again.'
+      : boxNeeded ? 'Please tap Send again, then tick the “Verify you are human” box. Or call us at (336) 835-1993.'
+      : 'The security check did not finish. Please tap Send again, or call us at (336) 835-1993.'; render(); return; }
     sending = true; sendError = ''; render();
     const payload = buildPayload();
     try {

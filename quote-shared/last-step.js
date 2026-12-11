@@ -19,7 +19,7 @@
     return /text/.test(l) ? ['texts', 'Text'] : /mail/.test(l) ? ['emails', 'Email'] : /call|phone/.test(l) ? ['calls you with', 'Call'] : ['sends', ''];
   }
   /* o: rows [[label, value, editId]], groups [{title, short, ids:[editId or 'prefix:']}] (rows no group claims go to the last one),
-        phone, method, sendId, sending, error, extra (html), fine */
+        phone, method, sendId, sending, error, underSend (html right below the first Send), extra (html), fine */
   function html(o) {
     var r = reach(o.method), taken = {};
     var groups = o.groups.map(function (g) { return { title: g.title, short: g.short, ids: g.ids || [], rows: [] }; });
@@ -33,7 +33,7 @@
       '<p class="v2-sub v2-r3-sub">Our local team compares options and usually ' + r[0] + ' your quotes within one business day.</p>' +
       '<p class="v2-r3-free">Free, no obligation.</p>' +
       (o.error ? '<div class="v2-error v2-r3-err" role="alert">' + esc(o.error) + '</div>' : '') +
-      '<div class="v2-actions-stack"><button type="button" class="v2-btn-gold" id="' + o.sendId + '"' + dis + '>' + txt + '</button></div>' +
+      '<div class="v2-actions-stack"><button type="button" class="v2-btn-gold" id="' + o.sendId + '"' + dis + '>' + txt + '</button></div>' + (o.underSend || '') +
       '<section class="v2-r3-box" aria-labelledby="v2-r3-h"><h2 class="v2-r3-h" id="v2-r3-h">Review your answers</h2>' +
       groups.filter(function (g) { return g.rows.length; }).map(function (g, i) {
         return '<div class="v2-r3-item"><button type="button" class="v2-r3-row" aria-expanded="false" aria-controls="v2-r3-g' + i + '">' +
@@ -73,7 +73,7 @@
     [sendId, 'v2-r3-send2', 'v2-m-next'].forEach(function (id) { var b = document.getElementById(id); if (b) { b.disabled = true; b.textContent = 'Sending…'; } });
   }
   function waitFor(test, ms) {
-    return new Promise(function (res) { var t0 = Date.now(); (function tick() { if (test()) return res(true); if (Date.now() - t0 > ms) return res(false); setTimeout(tick, 200); })(); });
+    return new Promise(function (res) { var t0 = Date.now(); (function tick() { if (test()) return res(true); if (Date.now() - t0 > (typeof ms === 'function' ? ms() : ms)) return res(false); setTimeout(tick, 200); })(); });
   }
   /* After the browser's Back button the browser restores the old scroll position a moment later, which can hide Send. */
   window.addEventListener('popstate', function () { [60, 250].forEach(function (ms) { setTimeout(function () { if (showing) window.scrollTo(0, 0); }, ms); }); });
