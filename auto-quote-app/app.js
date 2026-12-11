@@ -3004,6 +3004,11 @@
       })();
       const reviewReach = { text: 'texts', email: 'emails', phone: 'calls you with' }[normalizeContactMethod(state.contact_method)] || 'sends';
 
+      const sendBlock = `
+        ${submitErrorMsg ? `<div id="v2-submit-err" class="v2-error" role="alert" tabindex="-1" style="max-width:580px;margin:10px auto">${escapeHtml(submitErrorMsg)}</div>` : ''}
+        <div class="v2-actions-stack">
+          <button type="button" class="v2-btn-gold" id="v2-send-btn" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : 'Send my quote request'}</button>
+        </div>`;
       const decAttach = !state.usedDecShortcut && FLOW2_ON && state.current_insurance === 'yes' ? `
           <details style="max-width:640px;margin:0 auto 18px;text-align:left" ${uploadedFiles.some(f => (f._category || 'declarations') !== 'registration_or_id') ? 'open' : ''}>
             <summary style="cursor:pointer;min-height:44px;display:flex;align-items:center;color:#1d4ed8;font-size:15.5px;font-weight:700;text-decoration:underline">Attach your declarations page (optional)</summary>
@@ -3017,6 +3022,8 @@
         <h1 class="v2-heading">Last step: send it to us</h1>
         <p class="v2-sub v2-r2-sub">Nothing is sent until you tap <strong>Send my quote request</strong>.</p>
         <div class="v2-r2-next">A licensed North Carolina agent compares our carriers and ${reviewReach} your prices, usually within one business day. <strong>Free, no obligation.</strong></div>
+        ${sendBlock}
+        <p class="v2-r2-check">Want to check your answers first?</p>
         <div class="v2-r2-list">
           ${reviewGroups.map(g => {
             const open = reviewOpen === g.key;
@@ -3074,12 +3081,9 @@
             ${renderUploadWidget('step19', 'declarations')}
           </div>
         ` : ''}
-        <div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div>
-        ${submitErrorMsg ? `<div id="v2-submit-err" class="v2-error" role="alert" tabindex="-1" style="max-width:580px;margin:10px auto">${escapeHtml(submitErrorMsg)}</div>` : ''}
-        <div class="v2-actions-stack">
-          <button type="button" class="v2-btn-gold" id="v2-send-btn" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : 'Send my quote request'}</button>
-        </div>
         ${REVIEW2_ON ? decAttach : ''}
+        <div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div>
+        ${REVIEW2_ON ? '' : sendBlock}
       `;
     }
 
