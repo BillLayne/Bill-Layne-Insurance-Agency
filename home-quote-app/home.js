@@ -774,6 +774,12 @@
           rows.splice(rows.length - 1, 0, ['Your policy', `Declarations page attached (${files.length} file${files.length > 1 ? 's' : ''}). Our team will take your coverage details from it.`, 'handy']);
         }
         if (files.length) rows.push(['Attached', files.map(f => f.name).join(', '), s.current_insurance === 'yes' ? (HANDY_ON ? 'handy' : 'current') : 'notes']);
+        if (window.BLILastStep) return BLILastStep.html({ rows, sendId: 'hq-send', sending, error: sendError, phone: s.phone, method: s.contact_method,
+          groups: [
+            { title: LL ? 'Rental property' : 'Home', short: s.property_address, ids: ['address', 'own', 'rental', 'llown', 'ptype', 'year', 'sqft', 'construction', 'rooftype', 'units', 'tenant', 'manager'] },
+            { title: 'Insurance and claims', short: s.current_insurance === 'yes' ? 'Insured now' + (s.current_carrier ? ' with ' + s.current_carrier : '') : 'View your answers', ids: ['insured', 'claims', 'handy', 'current'] },
+            { title: 'Coverage', short: 'View your selections', ids: ['dwelling', 'deductible', 'extras', 'household'] }],
+          extra: '<div class="v2-turnstile-wrap" id="hq-turnstile"></div>', fine: 'Requesting a quote does not bind, change or cancel coverage.' });
         return `
         <h1 class="v2-heading">Review your quote request</h1>
         <p class="v2-sub">Tap Edit to change anything, then send.</p>
@@ -891,10 +897,25 @@
     if (!(HANDY_ON && state.used_dec) || files.length) return false;
     state.used_dec = false; state.dec_choice = ''; save(); return true;
   }
+  // Starts the security check on the review screen. Called on every draw, and again while Send waits, in case its script loaded late.
+  function mountCheck() {
+    const slot = $('hq-turnstile');
+    if (slot && window.turnstile && typeof window.turnstile.render === 'function' && !slot.dataset.mounted) {
+      slot.dataset.mounted = '1';
+      try { window.turnstile.render(slot, { sitekey: TURNSTILE_SITE_KEY, callback: t => { turnstileToken = t; }, 'expired-callback': () => { turnstileToken = ''; } }); } catch (_) {}
+    }
+  }
   async function send() {
     if (sending) return;
+    if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
     if (decFilesLost()) { stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
-    if (!turnstileToken) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.'; render(); return; }
+    if (window.BLILastStep && !turnstileToken) {   // the security check is still running: wait for it instead of asking the customer to tap again
+      sending = true; BLILastStep.busy('hq-send');
+      await BLILastStep.waitFor(() => { mountCheck(); return turnstileToken; }, 12000);
+      sending = false;
+      if (stepId !== 'review') return;   // the customer tapped Back while it waited
+    }
+    if (!turnstileToken) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.' + (window.BLILastStep ? ' Or call us at (336) 835-1993.' : ''); render(); return; }
     sending = true; sendError = ''; render();
     const payload = buildPayload();
     try {
@@ -1004,6 +1025,7 @@
     stage.innerHTML = `<div class="${animate ? 'v2-step-enter' : ''}"><div class="v2-back-row"><button type="button" class="v2-back-link" id="v2-back" ${showBack ? '' : 'hidden'}>&larr; Back</button></div>
       <div class="v2-eyebrow">${LL ? (EYEBROW[stepId] || '').replace('YOUR HOME', 'YOUR RENTAL') : (EYEBROW[stepId] || '')}</div>${LL ? llWords(screen()) : screen()}</div>`;
     bind();
+    if (window.BLILastStep) BLILastStep.frame(stepId === 'review', 'hq-send');
     mobileBar(showBack);
   }
   function mobileBar(showBack) {
@@ -1125,7 +1147,7 @@
       const dob = readDate('dob', false);
       if (!state.firstname || !state.lastname) { showErr('Please enter your first and last name.'); return; }
       if (!phoneOk(state.phone)) { showErr('Please check your phone number. Enter the 10 digits starting with the area code.'); return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) { showErr('Please enter a valid email address.'); return; }
+      if (window.BLILastStep ? !BLILastStep.emailOk(state.email) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) { showErr(window.BLILastStep ? BLILastStep.emailMsg(state.email) : 'Please enter a valid email address.'); return; }
       if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return;
       if (!dob) { showErr('Please enter your date of birth as month, day and four-digit year.'); return; }
       state.date_of_birth = dob; contactDone = true; next();
@@ -1145,11 +1167,7 @@
 
     each('[data-edit]', b => b.addEventListener('click', () => { editReturn = 'review'; go(b.dataset.edit); }));
     on('hq-send', send);
-    const slot = $('hq-turnstile');
-    if (slot && window.turnstile && typeof window.turnstile.render === 'function' && !slot.dataset.mounted) {
-      slot.dataset.mounted = '1';
-      try { window.turnstile.render(slot, { sitekey: TURNSTILE_SITE_KEY, callback: t => { turnstileToken = t; }, 'expired-callback': () => { turnstileToken = ''; } }); } catch (_) {}
-    }
+    mountCheck();
   }
 
   window.addEventListener('popstate', () => { if (claimEl && !claimEl.hidden) { closeClaimSheet(); return; } if (helpEl && !helpEl.hidden) { closeHelp(); return; } if (stepId !== 'done') back(); });

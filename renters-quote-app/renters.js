@@ -339,6 +339,12 @@
           const skip = ['claims', 'belongings', 'liability', 'landlord']; for (let i = rows.length - 1; i >= 0; i--) if (skip.includes(rows[i][2])) rows.splice(i, 1);
           rows.push(['Your policy', UP.reviewLine(), 'handy']);
         }
+        if (window.BLILastStep) return BLILastStep.html({ rows, sendId: 'rq-send', sending, error: sendError, phone: s.phone, method: s.contact_method,
+          groups: [
+            { title: 'Rental', short: [s.property_address, s.unit].filter(Boolean).join(', ') || 'View your answers', ids: ['rtype', 'household'] },
+            { title: 'Insurance and claims', short: s.current_insurance === 'Yes' ? 'Insured now' + (s.current_carrier ? ' with ' + s.current_carrier : '') : 'View your answers', ids: ['insured', 'claims', 'handy'] },
+            { title: 'Coverage', short: 'View your selections', ids: ['start', 'belongings', 'liability', 'landlord'] }],
+          fine: 'Requesting a quote does not bind, change or cancel coverage.' });
         return `
         <h1 class="v2-heading">Review your quote request</h1>
         <p class="v2-sub">Tap Edit to change anything, then send.</p>
@@ -405,8 +411,9 @@
 
   async function send() {
     if (sending) return;
+    if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
     if (decFilesLost()) { stepId = 'handy'; history = ['rtype', 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
-    if (state.effective_date < todayIso()) { sendError = 'The start date has passed. Tap Edit next to “Coverage starts” and choose a new date.'; render(); return; }
+    if (state.effective_date < todayIso()) { sendError = window.BLILastStep ? 'The start date has passed. Tap Coverage below, then change “Coverage starts.”' : 'The start date has passed. Tap Edit next to “Coverage starts” and choose a new date.'; render(); return; }
     sending = true; sendError = ''; render();
     try {
       const r = await fetch('/api/quote-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(buildPayload()) });
@@ -497,6 +504,7 @@
     stage.innerHTML = `<div class="${animate ? 'v2-step-enter' : ''}"><div class="v2-back-row"><button type="button" class="v2-back-link" id="v2-back" ${showBack ? '' : 'hidden'}>&larr; Back</button></div>
       <div class="v2-eyebrow">${EYEBROW[stepId] || ''}</div>${screen()}</div>`;
     bind();
+    if (window.BLILastStep) BLILastStep.frame(stepId === 'review', 'rq-send');
     const mb = $('v2-mobile-bar');
     if (mb) {
       const primary = document.querySelector('#stage .v2-btn-gold:not(a)');
@@ -552,7 +560,7 @@
       const dob = readDate('dob');
       if (!state.firstname || !state.lastname) { showErr('Please enter your first and last name.'); return; }
       if (!phoneOk(state.phone)) { showErr('Please check your phone number. Enter the 10 digits starting with the area code.'); return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) { showErr('Please enter a valid email address.'); return; }
+      if (window.BLILastStep ? !BLILastStep.emailOk(state.email) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) { showErr(window.BLILastStep ? BLILastStep.emailMsg(state.email) : 'Please enter a valid email address.'); return; }
       if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return;
       if (!dob || dob >= todayIso() || dob < '1900-01-01') { showErr('Please enter your date of birth as month, day and four-digit year.'); return; }
       state.date_of_birth = dob; contactDone = true; next();
