@@ -779,7 +779,7 @@
             { title: LL ? 'Rental property' : 'Home', short: s.property_address, ids: ['address', 'own', 'rental', 'llown', 'ptype', 'year', 'sqft', 'construction', 'rooftype', 'units', 'tenant', 'manager'] },
             { title: 'Insurance and claims', short: s.current_insurance === 'yes' ? 'Insured now' + (s.current_carrier ? ' with ' + s.current_carrier : '') : 'View your answers', ids: ['insured', 'claims', 'handy', 'current'] },
             { title: 'Coverage', short: 'View your selections', ids: ['dwelling', 'deductible', 'extras', 'household'] }],
-          underSend: '<p class="v2-r3-ask" id="hq-check-ask" hidden>One quick check: tick the box below and your request will send by itself.</p><div class="v2-turnstile-wrap" id="hq-turnstile"></div>', fine: 'Requesting a quote does not bind, change or cancel coverage.' });
+          underSend: '<div class="v2-turnstile-wrap" id="hq-turnstile"></div>', fine: 'Requesting a quote does not bind, change or cancel coverage.' });
         return `
         <h1 class="v2-heading">Review your quote request</h1>
         <p class="v2-sub">Tap Edit to change anything, then send.</p>
@@ -913,20 +913,15 @@
     if (sending) return;
     if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
     if (decFilesLost()) { stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
-    if (window.BLILastStep && !turnstileToken) {   // the security check is still running: wait for it instead of asking the customer to tap again
+    if (window.BLILastStep && !turnstileToken) {
+      // Give the security check a few seconds, then send anyway (Bill, 2026-12-11): a stuck check must never cost a customer's
+      // request. The server does not require the token, and the other quote forms already send without one.
       sending = true; BLILastStep.busy('hq-send');
-      await BLILastStep.waitFor(() => {
-        mountCheck();
-        const ask = $('hq-check-ask');
-        if (boxNeeded && ask && ask.hidden) { ask.hidden = false; ask.scrollIntoView({ block: 'center' }); }   // bring the box into view
-        return turnstileToken || stepId !== 'review';
-      }, () => boxNeeded ? 90000 : 12000);
+      await BLILastStep.waitFor(() => { mountCheck(); return turnstileToken || boxNeeded || stepId !== 'review'; }, 6000);
       sending = false;
       if (stepId !== 'review') return;   // the customer tapped Back while it waited
     }
-    if (!turnstileToken) { sendError = !window.BLILastStep ? 'Please wait a moment for the security check to finish, then tap Send again.'
-      : boxNeeded ? 'Please tap Send again, then tick the “Verify you are human” box. Or call us at (336) 835-1993.'
-      : 'The security check did not finish. Please tap Send again, or call us at (336) 835-1993.'; render(); return; }
+    if (!turnstileToken && !window.BLILastStep) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.'; render(); return; }
     sending = true; sendError = ''; render();
     const payload = buildPayload();
     try {
