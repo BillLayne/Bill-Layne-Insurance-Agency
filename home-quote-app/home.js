@@ -322,7 +322,36 @@
     if (history.length < 2) return;
     history.pop(); stepId = history[history.length - 1]; enter(true);
   }
+  // Keep the retry key in the saved draft. Never send the local answer digest.
+  function ensureQuoteKey() {
+    if (state.retryKey || !window.crypto?.getRandomValues) return;
+    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    state.retryKey = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function attachQuoteKey(payload) {
+    ensureQuoteKey();
+    if (!state.retryKey) return;
+    // A changed request following a lost reply must not receive the old confirmation.
+    if (window.crypto.subtle && window.TextEncoder) {
+      try {
+        const { retryKey, retryDigest, ...answers } = state;
+        const bytes = new TextEncoder().encode(JSON.stringify(answers));
+        const hash = await window.crypto.subtle.digest('SHA-256', bytes);
+        const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+        if (retryDigest && retryDigest !== digest) {
+          delete state.retryKey;
+          ensureQuoteKey();
+        }
+        state.retryDigest = digest;
+      } catch (_) { /* A digest failure must not block an otherwise valid quote. */ }
+    }
+    save();
+    payload.client_request_id = state.retryKey;
+  }
+
   function enter(fromBack) {
+    if (!LL && stepId === 'review') ensureQuoteKey();
     save();
     if (!fromBack) { try { window.history.pushState({ hq: stepId }, ''); } catch (_) {} }
     track('home_v2_step_view');
@@ -910,7 +939,7 @@
     }
   }
   async function send() {
-    if (sending) return;
+    if (sending || (!LL && submitted)) return;
     if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
     if (decFilesLost()) { stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
     if (window.BLILastStep && !turnstileToken) {
@@ -923,8 +952,9 @@
     }
     if (!turnstileToken && !window.BLILastStep) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.'; render(); return; }
     sending = true; sendError = ''; render();
-    const payload = buildPayload();
     try {
+      const payload = buildPayload();
+      if (!LL) await attachQuoteKey(payload);
       const r = await fetch('/api/quote-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok !== true || !j.confirmationNumber) throw new Error('no-ack');

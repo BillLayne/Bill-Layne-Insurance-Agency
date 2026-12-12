@@ -447,10 +447,39 @@
     return true;
   }
 
+  // Keep the retry key in the saved draft. Never send the local answer digest.
+  function ensureQuoteKey() {
+    if (state.retryKey || !window.crypto?.getRandomValues) return;
+    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    state.retryKey = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function attachQuoteKey(payload) {
+    ensureQuoteKey();
+    if (!state.retryKey) return;
+    // A changed request following a lost reply must not receive the old confirmation.
+    if (window.crypto.subtle && window.TextEncoder) {
+      try {
+        const { retryKey, retryDigest, ...answers } = state;
+        const bytes = new TextEncoder().encode(JSON.stringify(answers));
+        const hash = await window.crypto.subtle.digest('SHA-256', bytes);
+        const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+        if (retryDigest && retryDigest !== digest) {
+          delete state.retryKey;
+          ensureQuoteKey();
+        }
+        state.retryDigest = digest;
+      } catch (_) { /* A digest failure must not block an otherwise valid quote. */ }
+    }
+    saveSessionState();
+    payload.client_request_id = state.retryKey;
+  }
+
   function saveSessionState() {
+    if (currentStepId === 'step_20') return;
     const snap = { state, currentStepId, historyStack, step11Completed, updatedAt: Date.now() };
     try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(snap)); } catch (_) {}
-    if (currentStepId !== 'step_20' && !finalSubmitted) {
+    if (!finalSubmitted || (submittingLive && state.retryKey)) {
       try { localStorage.setItem(SAVED_7DAY_KEY, JSON.stringify(snap)); } catch (_) {}
     }
   }
@@ -1163,7 +1192,7 @@
   }
 
   async function submitLiveQuote() {
-    if (submittingLive) return false;
+    if (submittingLive || finalSubmitted) return false;
     submittingLive = true;
     submitErrorMsg = '';
     uploadFailedAfterQuote = false;
@@ -1173,8 +1202,9 @@
     if (visibilityPartialTimer) clearTimeout(visibilityPartialTimer);
     render();
 
-    const fullPayload = buildLivePayload();
     try {
+      const fullPayload = buildLivePayload();
+      await attachQuoteKey(fullPayload);
       // 1. Submit primary quote to /api/quote-submit
       const qResp = await fetch('/api/quote-submit', {
         method: 'POST',
@@ -1300,6 +1330,7 @@
     showOtherModelBox = false;
     showOtherInsurerBox = false;
     currentStepId = stepId;
+    if (stepId === 'step_19') ensureQuoteKey();
 
     if (stepId === 'step_12' && !state.driver_1_name && (state.firstname || state.lastname)) {
       state.driver_1_name = `${state.firstname} ${state.lastname}`.trim();
