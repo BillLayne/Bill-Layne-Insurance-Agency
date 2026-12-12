@@ -3081,7 +3081,7 @@
       body = `
         ${REVIEW3_ON ? `
         <h1 class="v2-heading">Ready to send your request?</h1>
-        <p class="v2-sub v2-r3-sub">Our local team compares options and usually ${reviewReach} your quotes within one business day.</p>
+        <p class="v2-sub v2-r3-sub">A licensed member of our team will contact you within one business day.</p>
         <p class="v2-r3-free">Free, no obligation.</p>
         ${sendBlock}
         <section class="v2-r3-box" aria-labelledby="v2-r3-h">
@@ -3107,7 +3107,7 @@
         </section>` : REVIEW2_ON ? `
         <h1 class="v2-heading">Last step: send it to us</h1>
         <p class="v2-sub v2-r2-sub">Nothing is sent until you tap <strong>Send my quote request</strong>.</p>
-        <div class="v2-r2-next">A licensed North Carolina agent compares our carriers and ${reviewReach} your prices, usually within one business day. <strong>Free, no obligation.</strong></div>
+        <div class="v2-r2-next">A licensed member of our team will contact you within one business day. <strong>Free, no obligation.</strong></div>
         ${sendBlock}
         <p class="v2-r2-check">Want to check your answers first?</p>
         <div class="v2-r2-list">
@@ -3203,7 +3203,7 @@
         <div class="v2-final-icon" aria-hidden="true">
           ${iconHtml('confirmCheck')}
         </div>
-        ${window.BLI_THANKS && BLI_THANKS.hero ? BLI_THANKS.hero(state.firstname, 'A licensed North Carolina agent is comparing six carriers for you. We will send your prices by text or email within one business day.') : `<h1 class="v2-heading">A licensed North Carolina agent is comparing six carriers for you. We will send your prices by text or email within one business day.</h1>`}
+        ${window.BLI_THANKS && BLI_THANKS.hero ? BLI_THANKS.hero(state.firstname, 'A licensed member of our team will contact you within one business day.') : `<h1 class="v2-heading">A licensed member of our team will contact you within one business day.</h1>`}
         ${state.email ? `<p class="v2-final-confirm-email">A confirmation email is on its way to <strong>${escapeHtml(state.email)}</strong>.</p>` : ''}
         ${window.BLI_THANKS && BLI_THANKS.textComing ? BLI_THANKS.textComing(state.contact_method) : ''}
         <p class="v2-sub">${prefLine ? prefLine.trim() + ' ' : ''}Request reference: <strong>${escapeHtml(lastConfirmationNumber)}</strong>. Have a question right now? Call us or text us below.</p>

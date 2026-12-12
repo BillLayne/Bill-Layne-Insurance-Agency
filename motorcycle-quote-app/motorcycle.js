@@ -618,7 +618,7 @@
 
       case 'done': return `
         <div class="v2-final-icon" aria-hidden="true">${icon('confirm')}</div>
-        ${TY() ? TY().hero(s.firstname, `A licensed North Carolina agent is comparing insurance for your ${s.vehicles.length > 1 ? 'vehicles' : noun(s.vehicles[0])}. We will send your prices by text or email within one business day.`) : `<h1 class="v2-heading">A licensed North Carolina agent is comparing insurance for your ${s.vehicles.length > 1 ? 'vehicles' : noun(s.vehicles[0])}. We will send your prices by text or email within one business day.</h1>`}
+        ${TY() ? TY().hero(s.firstname, `A licensed member of our team will contact you within one business day.`) : `<h1 class="v2-heading">A licensed member of our team will contact you within one business day.</h1>`}
         ${s.email ? `<p class="v2-final-confirm-email">A confirmation email is on its way to <strong>${esc(s.email)}</strong>.</p>` : ''}
         ${TY() ? TY().textComing(s.contact_method) : ''}
         ${HANDY_ON ? UP.failNote() : ''}<p class="v2-sub">Request reference: <strong>${esc(confirmation)}</strong>. Have a question right now? Call us or text us below.</p>

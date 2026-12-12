@@ -30,7 +30,7 @@
     });
     var dis = o.sending ? ' disabled' : '', txt = o.sending ? 'Sending…' : SEND;
     return '<h1 class="v2-heading">Ready to send your request?</h1>' +
-      '<p class="v2-sub v2-r3-sub">Our local team compares options and usually ' + r[0] + ' your quotes within one business day.</p>' +
+      '<p class="v2-sub v2-r3-sub">A licensed member of our team will contact you within one business day.</p>' +
       '<p class="v2-r3-free">Free, no obligation.</p>' +
       (o.error ? '<div class="v2-error v2-r3-err" role="alert">' + esc(o.error) + '</div>' : '') +
       '<div class="v2-actions-stack"><button type="button" class="v2-btn-gold" id="' + o.sendId + '"' + dis + '>' + txt + '</button></div>' + (o.underSend || '') +
