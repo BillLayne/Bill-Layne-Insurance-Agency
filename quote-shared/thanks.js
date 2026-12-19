@@ -93,7 +93,7 @@
     var title = kind === 'auto' ? 'Want to bundle your home or rental too?' : 'Want to bundle your auto too?';
     return '<div class="v2-bundle-card" style="max-width:620px;margin:16px auto 0;padding:16px;border:1.5px dashed #c9d3e0;border-radius:16px;background:#F8FAFC;text-align:left">'
       + '<strong style="display:block;font-size:17px;font-weight:800;color:#0B1F3A">' + title + '</strong>'
-      + '<p style="margin:6px 0 12px;font-size:15.5px;line-height:1.5;color:#334155">Quoting both together lets our team look for a package price. Your contact details carry over, so it takes a few minutes.</p>'
+      + '<p style="margin:6px 0 12px;font-size:15.5px;line-height:1.5;color:#334155">Quoting both together lets our team look for a package price. It takes a few minutes.</p>'
       + list.map(function (o, i) {
         return '<a class="v2-btn-outline" style="width:100%' + (i ? ';margin-top:8px' : '') + '" href="' + o[0] + '?src=' + src + '_done_bundle" data-source="' + src + '_done_bundle_' + o[0].replace(/\W/g, '') + '">' + o[1] + ' &rarr;</a>';
       }).join('') + '</div>';

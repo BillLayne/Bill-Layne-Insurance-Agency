@@ -838,7 +838,7 @@
         ${TY() ? TY().save('home_v2') : ''}
         ${TY() ? TY().decCard('home_v2', usedDec()) : ''}
         ${TY() ? TY().bundle('other', 'home_v2', s.bundle_auto === 'yes') : ''}
-        ${s.bundle_auto === 'yes' ? `<div class="hq-offer"><strong>You asked for an auto quote too.</strong><p>It takes a few minutes and your contact details carry over.</p>
+        ${s.bundle_auto === 'yes' ? `<div class="hq-offer"><strong>You asked for an auto quote too.</strong><p>It takes a few minutes.</p>
           <a class="v2-btn-outline" style="width:100%" href="/auto-quote?src=home_quote_done" data-source="home_quote_done_auto">Start my auto quote &rarr;</a></div>` : ''}`;
     }
     return '';
