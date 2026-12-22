@@ -47,10 +47,6 @@
     } catch (_) { return null; }
   }
   let d1NameOpen = false;
-  // "Want a home quote too?" on the last screen. OFF everywhere for now: the new home form is not on the website yet.
-  // Switch to !LIVE once /home-quote-v2-test/ is pushed, and to true only when Bill approves it for customers.
-  const HOME_OFFER = false;
-  const HOME_OFFER_URL = '../home-quote-v2-test/?src=auto_quote_done';
   const ASSET_BASE = (function () { try { return new URL('.', document.currentScript.src).href; } catch (_) { return './'; } })();
 
   // ─── FALLBACK DATA (mirrors logos.json & makes.json so file:// double-click works with zero fetch errors) ───
@@ -1217,11 +1213,6 @@
       }
       lastConfirmationNumber = qJson.confirmationNumber;
       lastUploadNotes = fullPayload.additional_notes;
-      if (HOME_OFFER && state.homeowner === 'yes') {   // carried to the home form in this browser tab only
-        try { sessionStorage.setItem('bli_carry_contact', JSON.stringify({ firstname: state.firstname, lastname: state.lastname, phone: state.phone, email: state.email,
-          date_of_birth: state.driver_1_dob || '', street: state.street_address, city: state.city, zip: state.zip_code })); } catch (_) {}
-      }
-
       if (LIVE) {
         // Same two events, with the same details, that the previous form sent on a confirmed submission.
         if (typeof window.gtag === 'function') {
@@ -3208,6 +3199,9 @@
         ${window.BLI_THANKS && BLI_THANKS.textComing ? BLI_THANKS.textComing(state.contact_method) : ''}
         <p class="v2-sub">${prefLine ? prefLine.trim() + ' ' : ''}Request reference: <strong>${escapeHtml(lastConfirmationNumber)}</strong>. Have a question right now? Call us or text us below.</p>
         ${uploadWarnHtml}
+        ${window.BLIBundle && finalSubmitted && lastConfirmationNumber
+          ? window.BLIBundle.card()
+          : (LIVE ? '<a class="v2-btn-outline" href="/home-quote?src=auto_v2_done_bundle">Start a home quote</a><a class="v2-btn-outline" href="/renters-quote?src=auto_v2_done_bundle">Start a renters quote</a>' : '')}
         ${THANKS2_ON ? `<div class="v2-next-box" style="max-width:620px;margin:0 auto 18px;padding:14px 16px;border:1.5px solid #d5dce6;border-radius:16px;background:#fff;text-align:left">
           <strong style="display:block;font-size:17px;font-weight:800;color:#05203d;margin-bottom:6px">What happens next</strong>
           <p style="margin:0 0 8px;font-size:15.5px;font-weight:700;color:#05203d">${(o => o === false ? 'Our office is closed right now. We will start on your quote the next business day.' : (o ? 'Our office is open now.' : 'Our office hours are Monday to Friday, 9 AM to 5 PM.'))(officeOpenNow())}</p>
@@ -3226,13 +3220,6 @@
           <p style="margin:8px 0 0;font-size:14.5px;color:#5b6b80">So you know it is us when we call or text.</p>
         </div>` : ''}
         ${window.BLI_THANKS && BLI_THANKS.decCard ? BLI_THANKS.decCard('auto_v2', !!state.usedDecShortcut || uploadedFiles.length > 0 || uploadRetrySuccess) : ''}
-        ${window.BLI_THANKS && BLI_THANKS.bundle ? BLI_THANKS.bundle('auto', 'auto_v2', HOME_OFFER && state.homeowner === 'yes') : ''}
-        ${HOME_OFFER && state.homeowner === 'yes' ? `
-          <div class="v2-home-offer">
-            <strong>You own your home. Want a home quote too?</strong>
-            <p>Your name, phone, email and address carry over, so it takes about two minutes.</p>
-            <a class="v2-btn-outline" style="width:100%" href="${HOME_OFFER_URL}" data-source="auto_quote_done_home">Start my home quote &rarr;</a>
-          </div>` : ''}
       `;
     }
 
@@ -3251,6 +3238,10 @@
       }
     }
     bindStepEvents();
+    if (window.BLIBundle && currentStepId === 'step_11') window.BLIBundle.fill(stage);
+    if (window.BLIBundle && currentStepId === 'step_20' && finalSubmitted && lastConfirmationNumber) {
+      window.BLIBundle.bind(stage, state);
+    }
     renderMobileBar();
     if (focusAlertIdNextRender) {
       const alertId = focusAlertIdNextRender;
@@ -3641,6 +3632,7 @@
         state.phone = ph;
         state.email = em;
         if (!state.driver_1_name) state.driver_1_name = `${fn} ${ln}`.trim();
+        if (window.BLIBundle) window.BLIBundle.forget();
         step11Completed = true;
         saveSessionState();
         resetPartialTimer();

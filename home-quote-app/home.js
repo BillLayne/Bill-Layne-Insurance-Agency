@@ -214,8 +214,8 @@
         }
       }
     } catch (_) {}
-    // Contact details carried over from a finished auto quote ("Want a home quote too?")
-    try {
+    // The older contact reader is reserved for the unchanged Landlord flow.
+    if (LL) try {
       const c = JSON.parse(sessionStorage.getItem('bli_carry_contact') || 'null');
       if (c && c.email && !state.firstname && !state.email) {   // only a finished auto quote carries an email
         ['firstname', 'lastname', 'phone', 'email', 'date_of_birth'].forEach(k => { if (c[k]) state[k] = c[k]; });
@@ -751,14 +751,15 @@
         </div>`;
 
       case 'household': {
-        const done = s.has_pool && s.liability_items && s.security_system && s.bundle_auto;
+        const cameFromAuto = !LL && window.BLIBundle && window.BLIBundle.fromPartner;
+        const done = s.has_pool && s.liability_items && s.security_system && (cameFromAuto || s.bundle_auto);
         return `
         <h1 class="v2-heading">A few quick yes or no questions</h1>
         <p class="v2-sub">These help our team check discounts and liability options.</p>
         ${yesNo('has_pool', 'Does the home have a swimming pool?')}
         ${yesNo('liability_items', 'Any trampolines, dogs or farm animals on the property?')}
         ${yesNo('security_system', 'Does it have an alarm or security system?')}
-        ${yesNo('bundle_auto', 'Would you like an auto quote too?')}
+        ${cameFromAuto ? '' : yesNo('bundle_auto', 'Would you like an auto quote too?')}
         ${ERR}
         <div class="v2-actions-stack"><button type="button" class="v2-btn-gold" id="hq-house-next" data-ready="${done ? '1' : ''}">Continue &rarr;</button></div>`;
       }
@@ -768,6 +769,8 @@
         <p class="v2-sub">Recent updates, a new roof, questions, or the best time to reach you.</p>
         <div class="v2-col">
           ${s.current_insurance === 'yes' ? '' : uploadBox('Have photos or documents to share? (optional)')}
+          ${!LL && usedDec() && !(window.BLIBundle && window.BLIBundle.fromPartner)
+            ? yesNo('bundle_auto', 'Would you like an auto quote too? (optional)') : ''}
           <div class="v2-field"><label for="additional_notes">Notes</label><textarea id="additional_notes" class="v2-textarea">${esc(s.additional_notes)}</textarea></div>
           <button type="button" class="v2-btn-gold" id="hq-notes-next">Continue to review &rarr;</button>
         </div>`;
@@ -790,7 +793,7 @@
           ['Coverage on the home', label(AMOUNTS, s.desired_dwelling_amount) || 'Help me decide', 'dwelling'],
           ['Deductible', label(DEDUCTIBLES, s.deductible) || 'Not answered', 'deductible'],
           ['Extras', EXTRAS.filter(([k]) => s[k]).map(x => x[1]).join(', ') || 'None', 'extras'],
-          ['Quick questions', `Pool: ${cap(s.has_pool)} · Trampoline, dogs or farm animals: ${cap(s.liability_items)} · Alarm: ${cap(s.security_system)} · Auto quote too: ${cap(s.bundle_auto)}`, 'household'],
+          ['Quick questions', `Pool: ${cap(s.has_pool)} · Trampoline, dogs or farm animals: ${cap(s.liability_items)} · Alarm: ${cap(s.security_system)} · Auto quote too: ${!LL && window.BLIBundle && window.BLIBundle.fromPartner ? 'Started from Auto' : cap(s.bundle_auto)}`, 'household'],
           ['Notes', s.additional_notes || 'None', 'notes']);
         if (LL) {
           rows = rows.filter(r => r[2] !== 'extras');
@@ -800,6 +803,9 @@
         }
         if (usedDec()) {
           rows = rows.filter(r => !['claims', 'dwelling', 'deductible', 'extras', 'household'].includes(r[2]));
+          if (!LL && s.bundle_auto && !(window.BLIBundle && window.BLIBundle.fromPartner)) {
+            rows.splice(rows.length - 1, 0, ['Auto quote too', cap(s.bundle_auto), 'notes']);
+          }
           rows.splice(rows.length - 1, 0, ['Your policy', `Declarations page attached (${files.length} file${files.length > 1 ? 's' : ''}). Our team will take your coverage details from it.`, 'handy']);
         }
         if (files.length) rows.push(['Attached', files.map(f => f.name).join(', '), s.current_insurance === 'yes' ? (HANDY_ON ? 'handy' : 'current') : 'notes']);
@@ -830,6 +836,9 @@
         ${TY() ? TY().textComing(s.contact_method) : ''}
         <p class="v2-sub">Request reference: <strong>${esc(confirmation)}</strong>. Have a question right now? Call us or text us below.</p>
         ${uploadFailed ? '<div class="v2-upload-warn" role="alert"><div class="v2-upload-warn-title">Your quote request was received, but your files did not upload.</div>Please text a photo to (336) 827-9065 or reply to your confirmation email with the file.</div>' : ''}
+        ${!LL ? (window.BLIBundle && submitted && confirmation
+          ? window.BLIBundle.card(s.bundle_auto)
+          : (LIVE && s.bundle_auto !== 'no' ? '<a class="v2-btn-outline" href="/auto-quote?src=home_v2_done_bundle">Start an auto quote</a>' : '')) : ''}
         ${TY() ? TY().next() : ''}
         <div class="v2-final-actions">
           <a class="v2-btn-gold" href="tel:3368351993" data-source="home_v2_final_call">Call 336-835-1993</a>
@@ -837,9 +846,9 @@
         </div>
         ${TY() ? TY().save('home_v2') : ''}
         ${TY() ? TY().decCard('home_v2', usedDec()) : ''}
-        ${TY() ? TY().bundle('other', 'home_v2', s.bundle_auto === 'yes') : ''}
+        ${LL ? `        ${TY() ? TY().bundle('other', 'home_v2', s.bundle_auto === 'yes') : ''}
         ${s.bundle_auto === 'yes' ? `<div class="hq-offer"><strong>You asked for an auto quote too.</strong><p>It takes a few minutes.</p>
-          <a class="v2-btn-outline" style="width:100%" href="/auto-quote?src=home_quote_done" data-source="home_quote_done_auto">Start my auto quote &rarr;</a></div>` : ''}`;
+          <a class="v2-btn-outline" style="width:100%" href="/auto-quote?src=home_quote_done" data-source="home_quote_done_auto">Start my auto quote &rarr;</a></div>` : ''}` : ''}`;
     }
     return '';
   }
@@ -1061,6 +1070,10 @@
     stage.innerHTML = `<div class="${animate ? 'v2-step-enter' : ''}"><div class="v2-back-row"><button type="button" class="v2-back-link" id="v2-back" ${showBack ? '' : 'hidden'}>&larr; Back</button></div>
       <div class="v2-eyebrow">${LL ? (EYEBROW[stepId] || '').replace('YOUR HOME', 'YOUR RENTAL') : (EYEBROW[stepId] || '')}</div>${LL ? llWords(screen()) : screen()}</div>`;
     bind();
+    if (!LL && window.BLIBundle && stepId === 'contact') window.BLIBundle.fill(stage);
+    if (!LL && window.BLIBundle && stepId === 'done' && submitted && confirmation) {
+      window.BLIBundle.bind(stage, state);
+    }
     if (window.BLILastStep) BLILastStep.frame(stepId === 'review', 'hq-send');
     mobileBar(showBack);
   }
@@ -1186,6 +1199,7 @@
       if (window.BLILastStep ? !BLILastStep.emailOk(state.email) : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email)) { showErr(window.BLILastStep ? BLILastStep.emailMsg(state.email) : 'Please enter a valid email address.'); return; }
       if (window.BLIContactPref && !BLIContactPref.check(state.contact_method)) return;
       if (!dob) { showErr('Please enter your date of birth as month, day and four-digit year.'); return; }
+      if (!LL && window.BLIBundle) window.BLIBundle.forget();
       state.date_of_birth = dob; contactDone = true; next();
     });
     each('[data-dwelling]', b => b.addEventListener('click', () => pick(b, () => { state.desired_dwelling_amount = b.dataset.dwelling; state._dwPicked = true; })));
