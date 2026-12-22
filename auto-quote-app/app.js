@@ -411,7 +411,7 @@
     if (['step_10', 'step_11', 'step_12', 'step_16'].includes(stepId)) return 'ABOUT YOU';
     if (['step_13', 'step_14', 'step_15'].includes(stepId)) return 'YOUR COVERAGE';
     if (stepId === 'step_17') return 'YOUR DRIVERS';
-    if (stepId === 'step_18') return 'ALMOST DONE';
+    if (stepId === 'step_18') return state.usedDecShortcut ? 'STEP 5 OF 5' : 'NEXT UP · REVIEW AND SEND';
     if (stepId === 'step_19') return REVIEW3_ON ? '' : REVIEW2_ON ? 'CHECK AND SEND' : 'REVIEW';
     return 'QUOTE RECEIVED';
   }
@@ -1187,8 +1187,20 @@
     render();
   }
 
+  // Only controlled labels. Never include answers, free text, files or receipt IDs.
+  function finishEvent(stage) {
+    if (typeof window.gtag !== 'function') return;
+    try {
+      const meta = { form_name: 'auto_quote', quote_path: state.usedDecShortcut ? 'upload' : 'standard', finish_stage: stage };
+      if (!LIVE) meta.traffic_type = 'internal';
+      window.gtag('event', 'quote_finish', meta);
+    } catch (_) { /* Diagnostics must never interrupt a request. */ }
+  }
+
   async function submitLiveQuote() {
     if (submittingLive || finalSubmitted) return false;
+    finishEvent('send_attempt');
+    finishEvent(turnstileToken ? 'check_ready' : 'check_pending');
     submittingLive = true;
     submitErrorMsg = '';
     uploadFailedAfterQuote = false;
@@ -1202,6 +1214,7 @@
       const fullPayload = buildLivePayload();
       await attachQuoteKey(fullPayload);
       // 1. Submit primary quote to /api/quote-submit
+      finishEvent('save_started');
       const qResp = await fetch('/api/quote-submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1212,6 +1225,7 @@
         throw new Error('We could not confirm receipt of your quote request. Your answers and files are still saved below — please try again or call us at 336-835-1993.');
       }
       lastConfirmationNumber = qJson.confirmationNumber;
+      finishEvent('confirmed');
       lastUploadNotes = fullPayload.additional_notes;
       if (LIVE) {
         // Same two events, with the same details, that the previous form sent on a confirmed submission.
@@ -1245,10 +1259,11 @@
       submittingLive = false;
       return true;
     } catch (err) {
+      finishEvent('unconfirmed');
       // Quote submit failed: keep all answers and files intact so the user can retry.
       finalSubmitted = false;
       submittingLive = false;
-      submitErrorMsg = err?.message || 'Something went wrong. Your answers and files are still saved — please try again or call us at 336-835-1993.';
+      submitErrorMsg = 'We couldn’t confirm your request. Your answers are still here. Try again or call us for help.';
       focusAlertIdNextRender = 'v2-submit-err';
       render();
       return false;
@@ -1335,6 +1350,8 @@
 
     saveSessionState();
     trackEvent('auto_v2_step_view');
+    if (stepId === 'step_18') finishEvent(state.usedDecShortcut ? 'final_view' : 'vin_view');
+    if (stepId === 'step_19') finishEvent('final_view');
 
     if (stepId === 'step_1') {
       preloadUrls(activeSorted(logoConfig.carMakes).map(m => m.logo));
@@ -1614,7 +1631,7 @@
     const bar = document.getElementById('v2-mobile-bar');
     if (!bar) return;
     const showBack = historyStack.length > 1 && currentStepId !== 'step_20';
-    // Photo/VIN screen: the bar always presses Continue; with nothing added it reads "Skip this step" (same result).
+    // The bar always continues to Review. Keep Skip as the sole yellow action until details are entered.
     const s18Next = document.getElementById('v2-step18-skip-top') ? document.getElementById('v2-step18-next') : null;
     // Find primary action button on current screen (if any)
     const primaryBtn = s18Next || document.querySelector('#stage .v2-btn-gold:not(a):not(#v2-resume-btn)');
@@ -1635,6 +1652,8 @@
     const mNext = document.getElementById('v2-m-next');
     if (mNext && primaryBtn) {
       primaryBtn.classList.add('v2-in-bar');   /* the bar copy presses this one; on phones the page copy is hidden (styles.css .v2-in-bar) */
+      if (s18Next) syncStep18Buttons();
+      mNext.disabled = primaryBtn.disabled;
       mNext.addEventListener('click', () => primaryBtn.click());
     }
   }
@@ -1824,16 +1843,21 @@
     return typed || state.vehicles.some(v => v && v.vin) || !!(state.additional_notes || '').trim()
       || uploadedFiles.some(f => f._category === 'registration_or_id');
   }
-  function step18BarLabel() { return step18HasExtras() ? 'Continue to review &rarr;' : 'Skip this step &rarr;'; }
+  function step18BarLabel() { return 'Continue to review &rarr;'; }
   function syncStep18Buttons() {
     const top = document.getElementById('v2-step18-skip-top');
     const next = document.getElementById('v2-step18-next');
     if (!top || !next) return;
     const extras = step18HasExtras();
+    top.style.display = extras ? 'none' : '';
     top.classList.toggle('v2-btn-gold', !extras); top.classList.toggle('v2-btn-outline', extras);
     next.classList.toggle('v2-btn-gold', extras); next.classList.toggle('v2-btn-outline', !extras);
     const bar = document.getElementById('v2-m-next');
-    if (bar) bar.innerHTML = step18BarLabel();
+    if (bar) {
+      bar.classList.toggle('v2-btn-gold', extras);
+      bar.classList.toggle('v2-btn-outline', !extras);
+      bar.innerHTML = step18BarLabel();
+    }
   }
   let vinBoxesOpen = false;   // step 18: the typed-VIN boxes stay folded away until asked for
   let vehSheetEl = null, vehSheetOpen = false, vehSheetPushed = false, vehSheetSkipPop = false, vehSheetAfterPop = null, vehSheetTrigger = null;
@@ -2088,6 +2112,30 @@
 
   function capitalize(s) {
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  }
+
+  function showQuoteHelp(stage, failed, busy) {
+    const heading = stage.querySelector('h1');
+    if (!heading || busy) return;
+    if (!failed) {
+      const guidance = document.createElement('p');
+      guidance.className = 'v2-sub v2-r3-sub';
+      guidance.textContent = 'Don’t have every detail? That’s OK. We’ll help with the rest.';
+      heading.after(guidance);
+      return;
+    }
+    const alert = stage.querySelector('#v2-submit-err');
+    if (!alert) return;
+    heading.textContent = 'Let’s try again';
+    stage.querySelectorAll('.v2-r3-sub, .v2-r3-free').forEach(el => { el.hidden = true; });
+    const call = document.createElement('a');
+    call.href = 'tel:3368351993';
+    call.dataset.source = 'auto_quote_retry_call';
+    call.className = 'v2-btn-outline';
+    call.style.cssText = 'display:flex;align-items:center;justify-content:center;min-height:48px;max-width:580px;margin:10px auto 16px;text-decoration:none';
+    call.textContent = 'Call us at 336-835-1993';
+    alert.after(call);
+    stage.querySelectorAll('#v2-send-btn, #v2-send-btn-2, #v2-step18-next').forEach(btn => { btn.textContent = 'Try Again'; });
   }
 
   function render() {
@@ -2921,20 +2969,21 @@
       const vinOpen = vinBoxesOpen || vinCount > 0;
       const manyCars = state.vehicles.length > 1;
       body = `
-        <h1 class="v2-heading">${isDecPath ? 'Anything else we should know?' : 'Add a photo or VIN (optional)'}</h1>
-        <p class="v2-sub">${isDecPath ? 'Optional — add any questions or extra vehicles.' : 'Nothing handy? Skip it. Our team can usually look it up.'}</p>
+        <h1 class="v2-heading">${isDecPath ? 'Ready to send your request?' : 'Have a photo or VIN handy?'}</h1>
+        <p class="v2-sub">${isDecPath ? 'You can add a note below before sending.' : 'You can skip this step and review your answers.'}</p>
         <div class="v2-col">
-          ${!isDecPath && THANKS2_ON ? `
-            <button type="button" class="${step18HasExtras() ? 'v2-btn-outline' : 'v2-btn-gold'} v2-s18-btn" id="v2-step18-skip-top"><span>I don&rsquo;t have it handy. Skip this step &rarr;</span></button>
-            <div class="v2-skip-or" style="margin:18px 0 14px;text-align:center;font-size:14px;font-weight:700;color:#5b6b80;letter-spacing:.04em;text-transform:uppercase">or add it now</div>` : ''}
           ${!isDecPath ? `
+            <button type="button" id="v2-step18-skip-top" class="v2-s18-btn ${step18HasExtras() ? 'v2-btn-outline' : 'v2-btn-gold'}" style="margin:0 auto 16px">I don&rsquo;t have it handy. Skip this step</button>
+            <details class="v2-vin-fold" id="aq-photo" ${uploadedFiles.some(f => f._category === 'registration_or_id') ? 'open' : ''}>
+              <summary class="v2-vin-toggle">Add a photo (optional)<span class="v2-vin-chev" aria-hidden="true">+</span></summary>
             <div class="v2-field">
               <label>Snap a photo of your registration or insurance card</label>
               ${renderUploadWidget('step18', 'registration_or_id')}
             </div>
+            </details>
             <div class="v2-vin-fold">
               <button type="button" class="v2-vin-toggle" id="v2-vin-toggle" aria-expanded="${vinOpen ? 'true' : 'false'}" aria-controls="v2-vin-boxes">
-                <span>${manyCars ? 'Or type the VINs instead' : 'Or type the VIN instead'}</span>
+                <span>${manyCars ? 'Add VINs (optional)' : 'Add a VIN (optional)'}</span>
                 <span class="v2-vin-chev" aria-hidden="true">${vinOpen ? '&minus;' : '+'}</span>
               </button>
               ${vinOpen ? `<div class="v2-vin-boxes" id="v2-vin-boxes">
@@ -2948,15 +2997,18 @@
               </div>` : ''}
             </div>
           ` : ''}
-          <div class="v2-field">
-            <label for="additional_notes">Anything else we should know? (optional)</label>
+          <details class="v2-vin-fold" ${state.additional_notes || isDecPath ? 'open' : ''}>
+            <summary class="v2-vin-toggle">Add a note (optional)<span class="v2-vin-chev" aria-hidden="true">+</span></summary>
+          <div class="v2-field" style="margin:0 14px 14px">
+            <label for="additional_notes">Anything else we should know?</label>
             <textarea id="additional_notes" name="additional_notes" class="v2-textarea">${escapeHtml(state.additional_notes)}</textarea>
           </div>
+          </details>
           ${isDecPath ? '<div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div>' : ''}
           ${submitErrorMsg && isDecPath ? `<div id="v2-submit-err" class="v2-error" role="alert" tabindex="-1">${escapeHtml(submitErrorMsg)}</div>` : ''}
           <div class="v2-actions-stack">
             <button type="button" class="${!isDecPath && THANKS2_ON && !step18HasExtras() ? 'v2-btn-outline' : 'v2-btn-gold'} v2-s18-btn" id="v2-step18-next" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : (isDecPath ? 'Send my quote request' : 'Continue to review &rarr;')}</button>
-            ${THANKS2_ON && !isDecPath ? '' : `<button type="button" class="v2-btn-outline" style="width:100%" id="v2-step18-skip" ${submittingLive ? 'disabled' : ''}>${isDecPath ? 'Skip note &amp; send my quote request' : 'Skip for now'}</button>`}
+            ${(THANKS2_ON && !isDecPath) || (isDecPath && submitErrorMsg) ? '' : `<button type="button" class="v2-btn-outline" style="width:100%" id="v2-step18-skip" ${submittingLive ? 'disabled' : ''}>${isDecPath ? 'Skip note &amp; send my quote request' : 'Skip for now'}</button>`}
           </div>
         </div>
       `;
@@ -3227,6 +3279,9 @@
     const animCls = animateNextRender ? 'v2-step-enter' : '';
     animateNextRender = false;
     stage.innerHTML = `<div class="${animCls}">${backBar}${eyebrowHtml}${body}</div>`;
+    if (currentStepId === 'step_19' || (currentStepId === 'step_18' && state.usedDecShortcut)) {
+      showQuoteHelp(stage, submitErrorMsg, submittingLive);
+    }
     const headingEl = stage.querySelector('.v2-heading');
     if (headingEl) {
       headingEl.setAttribute('tabindex', '-1');
@@ -4041,12 +4096,19 @@
     // Step 18 (VIN + Registration Photo + Notes + Contact Pref)
     if (currentStepId === 'step_18' && !state.usedDecShortcut) {
       bindUploadWidget('step18', 'registration_or_id');
+      document.querySelectorAll('#stage details.v2-vin-fold').forEach(box => {
+        const sync = () => { box.querySelector('.v2-vin-chev').textContent = box.open ? '−' : '+'; };
+        box.addEventListener('toggle', sync);
+        sync();
+      });
       state.vehicles.forEach((v, i) => {
         const el = document.getElementById(`vin-${i}`);
         if (el) {
           el.addEventListener('input', () => {
             el.value = cleanVin(el.value).slice(0, 17);
             v.vin = el.value;
+            el.removeAttribute('aria-invalid');
+            el.removeAttribute('aria-describedby');
             el.classList.remove('is-error');
             const errEl = document.getElementById(`vin-err-${i}`);
             if (errEl) errEl.hidden = true;
@@ -4098,7 +4160,24 @@
           if (cleaned && !isValidVin(cleaned)) {
             el.classList.add('is-error');
             if (errEl) {
-              errEl.textContent = 'A VIN is 17 letters and numbers and never uses I, O or Q. Check it, or clear the box to skip.';
+              el.setAttribute('aria-invalid', 'true');
+              el.setAttribute('aria-describedby', errEl.id);
+              errEl.textContent = 'Check this VIN or continue without it. A VIN has 17 letters and numbers and never uses I, O or Q.';
+              const clear = document.createElement('button');
+              clear.type = 'button';
+              clear.className = 'v2-btn-outline';
+              clear.style.cssText = 'display:block;margin:10px 0 6px;min-height:48px;width:100%';
+              clear.textContent = 'Clear VIN and continue';
+              clear.setAttribute('aria-label', 'Clear VIN and continue, vehicle ' + (i + 1));
+              clear.addEventListener('click', () => {
+                if (currentStepId !== 'step_18' || state.usedDecShortcut || !el.isConnected) return;
+                el.value = '';
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                saveSessionState();
+                finishEvent('vin_cleared');
+                finishStep18(false);
+              });
+              errEl.append(clear);
               errEl.hidden = false;
               if (!firstVinErrEl) firstVinErrEl = errEl;
             }
@@ -4109,6 +4188,7 @@
           }
         });
         if (firstVinErrEl) {
+          finishEvent('vin_invalid');
           focusAlertElement(firstVinErrEl);
           return;
         }
@@ -4129,7 +4209,10 @@
     if (s18) s18.addEventListener('click', () => finishStep18(false));
     if (s18Skip) s18Skip.addEventListener('click', () => finishStep18(true));
     const s18SkipTop = document.getElementById('v2-step18-skip-top');
-    if (s18SkipTop) s18SkipTop.addEventListener('click', () => finishStep18(true));
+    if (s18SkipTop) s18SkipTop.addEventListener('click', () => {
+      if (!step18HasExtras()) finishEvent('vin_skipped');
+      finishStep18(false);
+    });
 
     // Step 19 (Review)
     if (currentStepId === 'step_19') {
@@ -4159,6 +4242,7 @@
       if (sendBtn2 && sendBtn) sendBtn2.addEventListener('click', () => sendBtn.click());
       if (sendBtn) sendBtn.addEventListener('click', async () => {
         if (REVIEW2_ON && !emailOk(state.email)) {   // an address saved before the email check existed
+          finishEvent('email_invalid');
           editingFromReview = true;
           historyStack.push('step_11');
           await enterStep('step_11');

@@ -294,6 +294,8 @@
   // Live since 2026-11-20 (approved by Bill).
   const HANDY_ON = true;
   const usedDec = () => HANDY_ON && !!state.used_dec && state.is_owner !== 'buying' && state.current_insurance === 'yes';
+  // Keep the upload shortcut, document picker and old saved notes steps available.
+  const inlineNote = () => !LL && !!window.BLILastStep && !usedDec() && state.current_insurance === 'yes' && state.is_owner !== 'buying';
   function sequence() {
     if (state.is_owner === 'renter') return ['own', 'renter'];
     const seq = (LL ? (LL_BUY_ON ? ['rental', 'llown'] : ['rental']) : ['own']).concat(['address', 'ptype', 'year', 'sqft', 'construction', 'rooftype', 'roofage']);
@@ -316,6 +318,7 @@
     if (editReturn && seq.includes(editReturn) && editReturn !== stepId) { const t = editReturn; editReturn = null; go(t); return; }
     editReturn = null;
     const i = seq.indexOf(stepId);
+    if (stepId === 'household' && inlineNote()) { go('review'); return; }
     go(seq[Math.min(i + 1, seq.length - 1)]);
   }
   function back() {
@@ -355,6 +358,8 @@
     save();
     if (!fromBack) { try { window.history.pushState({ hq: stepId }, ''); } catch (_) {} }
     track('home_v2_step_view');
+    if (stepId === 'review') finishEvent('final_view');
+    if (['notes','dwelling','deductible'].includes(stepId)) finishEvent(stepId + '_view');
     render(true);
     window.scrollTo(0, 0);
   }
@@ -368,6 +373,9 @@
   const helpBtn = key => `<button type="button" class="v2-help-btn" data-help="${key}" aria-label="What is ${esc(HELP[key].title)}?">?</button>`;
   const tiles = (attr, list, current, cols, compact) => `<div class="v2-grid-${cols}">${list.map(([v, t, ic]) =>
     `<button type="button" class="v2-tile ${compact ? 'compact' : ''} ${current === v ? 'is-selected' : ''}" aria-pressed="${current === v}" data-${attr}="${esc(v)}">${ic ? icon(ic) : ''}<span>${esc(t)}</span></button>`).join('')}</div>`;
+  const helpChoice = (key, value, selected) => `<div class="v2-grid-2 hq-decide" style="grid-template-columns:1fr;margin:0 auto 16px;max-width:476px">
+    <button type="button" data-${key}="${value}" aria-pressed="${!!selected}" class="v2-tile compact${selected ? ' is-selected' : ''}" style="min-height:56px;${selected ? '' : 'background:#eef7ff;border-color:#4581ad;color:#103c62'}">Not sure? Help me decide</button>
+  </div>`;
   const fromRecord = key => state.fromLookup[key] ? `<p class="hq-from-record">From county records. Change it if it is wrong.</p>` : '';
   const yesNo = (key, q) => `<div class="v2-group-block"><div class="v2-group-title">${esc(q)}</div><div class="v2-grid-2" style="margin-bottom:0">
       ${['yes', 'no'].map(v => `<button type="button" class="v2-tile compact ${state[key] === v ? 'is-selected' : ''}" aria-pressed="${state[key] === v}" data-yn="${key}" data-val="${v}">${v === 'yes' ? 'Yes' : 'No'}</button>`).join('')}
@@ -727,7 +735,13 @@
         </div>
         ${why('Insurance companies use the homeowner’s name and date of birth to price a policy. We never sell your information.')}`;
 
-      case 'dwelling': return `
+      case 'dwelling':
+        if (!LL) return `
+          <h1 class="v2-heading">How much coverage do you want on the home? ${helpBtn('dwelling')}</h1>
+          <p class="v2-sub">This is the cost to rebuild, not the sale price. We can help you decide.</p>
+          ${helpChoice('dwelling', '', s._dwPicked && !s.desired_dwelling_amount)}
+          ${tiles('dwelling', AMOUNTS, s._dwPicked ? s.desired_dwelling_amount : null, 2, true)}`;
+        return `
         <h1 class="v2-heading">How much coverage do you want on the home? ${helpBtn('dwelling')}</h1>
         <p class="v2-sub">This is the cost to rebuild, not the sale price. Most people let our team work it out.</p>
         ${tiles('dwelling', AMOUNTS, s._dwPicked ? s.desired_dwelling_amount : '\u0000', 2, true)}
@@ -735,7 +749,13 @@
           <button type="button" class="v2-tile compact ${s.desired_dwelling_amount === '' && s._dwPicked ? 'is-selected' : ''}" data-dwelling="">Not sure, help me decide</button>
         </div>`;
 
-      case 'deductible': return `
+      case 'deductible':
+        if (!LL) return `
+          <h1 class="v2-heading">Which deductible would you like? ${helpBtn('deductible')}</h1>
+          <p class="v2-sub">The amount you pay first on a covered claim. We can help you compare options.</p>
+          ${helpChoice('deductible', 'not_sure', s.deductible === 'not_sure')}
+          ${tiles('deductible', DEDUCTIBLES.filter(([v]) => v !== 'not_sure'), s.deductible, 3, true)}`;
+        return `
         <h1 class="v2-heading">Which deductible would you like? ${helpBtn('deductible')}</h1>
         <p class="v2-sub">The amount you pay first on a covered claim.</p>
         ${tiles('deductible', DEDUCTIBLES, s.deductible, 2, true)}`;
@@ -809,12 +829,21 @@
           rows.splice(rows.length - 1, 0, ['Your policy', `Declarations page attached (${files.length} file${files.length > 1 ? 's' : ''}). Our team will take your coverage details from it.`, 'handy']);
         }
         if (files.length) rows.push(['Attached', files.map(f => f.name).join(', '), s.current_insurance === 'yes' ? (HANDY_ON ? 'handy' : 'current') : 'notes']);
+        const extras = inlineNote() ? `
+          <details class="v2-vin-fold" style="max-width:580px;margin:12px auto" ${s.additional_notes ? 'open' : ''}>
+            <summary class="v2-vin-toggle">Add a note (optional)<span class="v2-vin-chev" aria-hidden="true">+</span></summary>
+            <div class="v2-field" style="margin:0 14px 14px">
+              <label for="additional_notes">Updates, questions or the best time to reach you</label>
+              <textarea class="v2-textarea" id="additional_notes" ${sending ? 'disabled' : ''}>${esc(s.additional_notes)}</textarea>
+            </div>
+          </details>` : '';
+        if (inlineNote()) rows = rows.filter(r => r[2] !== 'notes');
         if (window.BLILastStep) return BLILastStep.html({ rows, sendId: 'hq-send', sending, error: sendError, phone: s.phone, method: s.contact_method,
           groups: [
             { title: LL ? 'Rental property' : 'Home', short: s.property_address, ids: ['address', 'own', 'rental', 'llown', 'ptype', 'year', 'sqft', 'construction', 'rooftype', 'units', 'tenant', 'manager'] },
             { title: 'Insurance and claims', short: s.current_insurance === 'yes' ? 'Insured now' + (s.current_carrier ? ' with ' + s.current_carrier : '') : 'View your answers', ids: ['insured', 'claims', 'handy', 'current'] },
             { title: 'Coverage', short: 'View your selections', ids: ['dwelling', 'deductible', 'extras', 'household'] }],
-          underSend: '<div class="v2-turnstile-wrap" id="hq-turnstile"></div>', fine: 'Requesting a quote does not bind, change or cancel coverage.' });
+          underSend: '<div class="v2-turnstile-wrap" id="hq-turnstile"></div>' + (LL ? '' : '<div id="hq-wait" role="status" style="text-align:center;font-weight:700"></div>') + extras, fine: 'Requesting a quote does not bind, change or cancel coverage.' });
         return `
         <h1 class="v2-heading">Review your quote request</h1>
         <p class="v2-sub">Tap Edit to change anything, then send.</p>
@@ -947,27 +976,45 @@
       try { window.turnstile.render(slot, Object.assign({ sitekey: TURNSTILE_SITE_KEY, callback: t => { turnstileToken = t; boxNeeded = false; }, 'expired-callback': () => { turnstileToken = ''; } }, quiet)); } catch (_) {}
     }
   }
+  // Only controlled labels. Never include answers, free text, files or receipt IDs.
+  function finishEvent(stage) {
+    if (LL || typeof window.gtag !== 'function') return;
+    try {
+      const meta = { form_name: 'home_quote', quote_path: usedDec() ? 'upload' : 'standard', finish_stage: stage };
+      if (!LIVE) meta.traffic_type = 'internal';
+      window.gtag('event', 'quote_finish', meta);
+    } catch (_) { /* Diagnostics must never interrupt a request. */ }
+  }
+
   async function send() {
     if (sending || (!LL && submitted)) return;
-    if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
-    if (decFilesLost()) { stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
+    finishEvent('send_attempt');
+    if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { finishEvent('email_invalid'); editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
+    if (decFilesLost()) { finishEvent('upload_missing'); stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
     if (window.BLILastStep && !turnstileToken) {
       // Give the security check a few seconds, then send anyway (Bill, 2026-12-11): a stuck check must never cost a customer's
       // request. The server does not require the token, and the other quote forms already send without one.
+      finishEvent('check_wait');
       sending = true; BLILastStep.busy('hq-send');
+      const status = $('hq-wait');
+      if (status) status.textContent = 'Checking your request…';
+      if (inlineNote() && $('additional_notes')) $('additional_notes').disabled = true;
       await BLILastStep.waitFor(() => { mountCheck(); return turnstileToken || boxNeeded || stepId !== 'review'; }, 6000);
       sending = false;
-      if (stepId !== 'review') return;   // the customer tapped Back while it waited
+      if (stepId !== 'review') { finishEvent('left_during_check'); return; }
+      finishEvent(turnstileToken ? 'check_ready' : boxNeeded ? 'check_interactive' : 'check_timeout');
     }
     if (!turnstileToken && !window.BLILastStep) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.'; render(); return; }
     sending = true; sendError = ''; render();
     try {
       const payload = buildPayload();
       if (!LL) await attachQuoteKey(payload);
+      finishEvent('save_started');
       const r = await fetch('/api/quote-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok !== true || !j.confirmationNumber) throw new Error('no-ack');
       confirmation = j.confirmationNumber; submitted = true;
+      finishEvent('confirmed');
       if (LIVE && typeof window.gtag === 'function') {
         window.gtag('event', 'form_submit', { form_type: 'home_insurance', confirmation_number: confirmation });
         window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: LL ? 'landlord' : 'home', form_name: LL ? 'landlord_quote' : 'home_quote', method: 'backend_acknowledged' });
@@ -986,7 +1033,9 @@
       sending = false; stepId = 'done'; history = ['done']; render(true); window.scrollTo(0, 0);
     } catch (_) {
       sending = false;
-      sendError = 'We could not confirm receipt of your quote request. Your answers are still here. Please try again or call us at 336-835-1993.';
+      finishEvent('unconfirmed');
+      sendError = LL ? 'We could not confirm receipt of your quote request. Your answers are still here. Please try again or call us at 336-835-1993.'
+        : 'We couldn’t confirm your request. Your answers are still here. Try again or call us for help.';
       render();
     }
   }
@@ -1053,6 +1102,30 @@
   function closeHelp() { if (!helpEl) return; helpEl.classList.remove('is-in'); helpEl.hidden = true; document.body.classList.remove('v2-help-open'); }
 
   // ---------- Render + events ----------
+  function showQuoteHelp(stage, failed, busy) {
+    const heading = stage.querySelector('h1');
+    if (!heading || busy) return;
+    if (!failed) {
+      const guidance = document.createElement('p');
+      guidance.className = 'v2-sub v2-r3-sub';
+      guidance.textContent = 'Don’t have every detail? That’s OK. We’ll help with the rest.';
+      heading.after(guidance);
+      return;
+    }
+    const alert = stage.querySelector('.v2-r3-err, .v2-error');
+    if (!alert) return;
+    heading.textContent = 'Let’s try again';
+    stage.querySelectorAll('.v2-r3-sub, .v2-r3-free').forEach(el => { el.hidden = true; });
+    const call = document.createElement('a');
+    call.href = 'tel:3368351993';
+    call.dataset.source = 'home_quote_retry_call';
+    call.className = 'v2-btn-outline';
+    call.style.cssText = 'display:flex;align-items:center;justify-content:center;min-height:48px;max-width:580px;margin:10px auto 16px;text-decoration:none';
+    call.textContent = 'Call us at 336-835-1993';
+    alert.after(call);
+    stage.querySelectorAll('#hq-send, #v2-r3-send2').forEach(btn => { btn.textContent = 'Try Again'; });
+  }
+
   function render(animate) {
     const stage = document.getElementById('stage');
     const seq = sequence(), i = Math.max(0, seq.indexOf(stepId));
@@ -1068,13 +1141,14 @@
     const about = document.querySelector('.v2-about'); if (about) about.hidden = stepId !== FIRST;
     const showBack = history.length > 1 && stepId !== 'done';
     stage.innerHTML = `<div class="${animate ? 'v2-step-enter' : ''}"><div class="v2-back-row"><button type="button" class="v2-back-link" id="v2-back" ${showBack ? '' : 'hidden'}>&larr; Back</button></div>
-      <div class="v2-eyebrow">${LL ? (EYEBROW[stepId] || '').replace('YOUR HOME', 'YOUR RENTAL') : (EYEBROW[stepId] || '')}</div>${LL ? llWords(screen()) : screen()}</div>`;
+      <div class="v2-eyebrow">${LL ? (EYEBROW[stepId] || '').replace('YOUR HOME', 'YOUR RENTAL') : (stepId === 'household' && inlineNote() || stepId === 'notes' ? 'NEXT UP · REVIEW AND SEND' : EYEBROW[stepId] || '')}</div>${LL ? llWords(screen()) : screen()}</div>`;
     bind();
     if (!LL && window.BLIBundle && stepId === 'contact') window.BLIBundle.fill(stage);
     if (!LL && window.BLIBundle && stepId === 'done' && submitted && confirmation) {
       window.BLIBundle.bind(stage, state);
     }
     if (window.BLILastStep) BLILastStep.frame(stepId === 'review', 'hq-send');
+    if (!LL && stepId === 'review') showQuoteHelp(stage, sendError, sending);
     mobileBar(showBack);
   }
   function mobileBar(showBack) {
@@ -1084,7 +1158,7 @@
     document.body.classList.add('has-mobile-bar'); bar.hidden = false;
     bar.innerHTML = `${showBack ? '<button type="button" class="v2-mobile-back" id="v2-m-back">&larr; Back</button>' : ''}${primary ? `<button type="button" class="v2-btn-gold v2-mobile-next" id="v2-m-next" ${primary.disabled ? 'disabled' : ''}>${primary.innerHTML}</button>` : ''}`;
     const mb = document.getElementById('v2-m-back'); if (mb) mb.addEventListener('click', back);
-    const mn = document.getElementById('v2-m-next'); if (mn && primary) { primary.classList.add('v2-in-bar'); mn.addEventListener('click', () => primary.click()); }   /* the bar copy presses this one; on phones the page copy is hidden (styles.css .v2-in-bar) */
+    const mn = document.getElementById('v2-m-next'); if (mn && primary) { if (!LL) mn.disabled = primary.disabled; primary.classList.add('v2-in-bar'); mn.addEventListener('click', () => primary.click()); }   /* the bar copy presses this one; on phones the page copy is hidden (styles.css .v2-in-bar) */
   }
   const $ = id => document.getElementById(id);
   const on = (id, fn) => { const e = $(id); if (e) e.addEventListener('click', fn); };
@@ -1208,6 +1282,12 @@
     on('hq-extras-next', next);
     each('[data-yn]', b => b.addEventListener('click', () => { state[b.dataset.yn] = b.dataset.val; save(); const y = window.scrollY; render(); window.scrollTo(0, y); }));
     on('hq-house-next', () => { const b = $('hq-house-next'); if (b && !b.dataset.ready) { showErr('Please answer each question above with Yes or No.'); return; } next(); });
+    const noteFold = !LL && stepId === 'review' && $('additional_notes')?.closest('details.v2-vin-fold');
+    if (noteFold) {
+      const sync = () => { noteFold.querySelector('.v2-vin-chev').textContent = noteFold.open ? '−' : '+'; };
+      noteFold.addEventListener('toggle', sync);
+      sync();
+    }
     const notes = $('additional_notes'); if (notes) notes.addEventListener('input', () => { state.additional_notes = notes.value; save(); });
     on('hq-notes-next', next);
 
