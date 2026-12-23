@@ -283,6 +283,7 @@
 
   let turnstileToken = '';
   let submittingLive = false;
+  let interactiveCheck = false;
   let submitErrorMsg = '';
   window.onV2TurnstileSuccess = function (token) { turnstileToken = token || ''; };
   window.onV2TurnstileExpired = function () { turnstileToken = ''; };
@@ -1078,6 +1079,7 @@
   }
 
   function sendPartialLeadStub(triggerReason) {
+    if (submittingLive && triggerReason !== 'pagehide') return;
     if (finalSubmitted || partialLeadStubSent || !step11Completed || currentStepId === 'step_20') return;
     const digits = state.phone.replace(/\D/g, '');
     const email = (state.email || '').trim();
@@ -1089,9 +1091,9 @@
     } catch (_) {}
     partialLeadStubSent = true;
 
-    const stoppedAt = STEP_PLAIN_NAMES[currentStepId] || 'Auto quote form';
+    const stoppedAt = submittingLive ? 'closed while sending' : (STEP_PLAIN_NAMES[currentStepId] || 'Auto quote form');
     const fullName = `${state.firstname} ${state.lastname}`.trim();
-    const summary = buildPartialLeadLines(stoppedAt).join('\n');
+    const summary = (submittingLive ? 'Check for a finished request before following up.\n' : '') + buildPartialLeadLines(stoppedAt).join('\n');
 
     try {
       fetch('/api/homepage-submit', {
@@ -1127,7 +1129,7 @@
     sendPartialLeadStub('pagehide');
   });
 
-  function fileToBase64(file) {
+  function fileToBase64(file, signal) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => {
@@ -1135,18 +1137,24 @@
         resolve(res.includes(',') ? res.split(',')[1] : res);
       };
       reader.onerror = () => reject(new Error('read-failed'));
+      if (signal?.aborted) { reject(new Error('read-timeout')); return; }
+      const cancel = () => reader.abort();
+      reader.onabort = () => reject(new Error('read-timeout'));
+      reader.onloadend = () => signal?.removeEventListener('abort', cancel);
+      signal?.addEventListener('abort', cancel, { once: true });
       reader.readAsDataURL(file);
     });
   }
 
-  async function uploadAttachedFiles(notesText) {
+  async function uploadAttachedFiles(notesText, signal) {
     if (uploadedFiles.length === 0) return true;
     const encodedFiles = await Promise.all(uploadedFiles.map(async f => ({
       name: f.name,
       type: f.type || 'application/octet-stream',
-      base64: await fileToBase64(f)
+      base64: await fileToBase64(f, signal)
     })));
     const uResp = await fetch('/api/policy-upload', {
+      signal,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1168,9 +1176,11 @@
   async function retryUploadFiles() {
     if (retryingUpload || uploadedFiles.length === 0) return;
     retryingUpload = true;
+    const controller = new AbortController();
+    const uploadTimer = setTimeout(() => controller.abort(), 90000);
     render();
     try {
-      const ok = await uploadAttachedFiles(lastUploadNotes);
+      const ok = await uploadAttachedFiles(lastUploadNotes, controller.signal);
       if (ok) {
         uploadFailedAfterQuote = false;
         uploadRetrySuccess = true;
@@ -1183,6 +1193,7 @@
       uploadFailedAfterQuote = true;
       focusAlertIdNextRender = 'v2-upload-warn';
     }
+    clearTimeout(uploadTimer);
     retryingUpload = false;
     render();
   }
@@ -1199,13 +1210,17 @@
 
   async function submitLiveQuote() {
     if (submittingLive || finalSubmitted) return false;
+    if (interactiveCheck && !turnstileToken) {
+      document.getElementById('v2-turnstile-slot')?.scrollIntoView({ block: 'center' });
+      return false;
+    }
+    let delivery;
     finishEvent('send_attempt');
     finishEvent(turnstileToken ? 'check_ready' : 'check_pending');
     submittingLive = true;
     submitErrorMsg = '';
     uploadFailedAfterQuote = false;
     uploadRetrySuccess = false;
-    finalSubmitted = true;
     if (partialTimer) clearTimeout(partialTimer);
     if (visibilityPartialTimer) clearTimeout(visibilityPartialTimer);
     render();
@@ -1215,7 +1230,9 @@
       await attachQuoteKey(fullPayload);
       // 1. Submit primary quote to /api/quote-submit
       finishEvent('save_started');
+      delivery = window.BLISending?.start();
       const qResp = await fetch('/api/quote-submit', {
+        signal: delivery?.signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(fullPayload)
@@ -1225,13 +1242,17 @@
         throw new Error('We could not confirm receipt of your quote request. Your answers and files are still saved below — please try again or call us at 336-835-1993.');
       }
       lastConfirmationNumber = qJson.confirmationNumber;
+      finalSubmitted = true;
       finishEvent('confirmed');
+      clearSavedProgress();
       lastUploadNotes = fullPayload.additional_notes;
       if (LIVE) {
         // Same two events, with the same details, that the previous form sent on a confirmed submission.
         if (typeof window.gtag === 'function') {
-          window.gtag('event', 'form_submit', { form_type: 'auto_insurance', confirmation_number: lastConfirmationNumber });
-          window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: 'auto', form_name: 'auto_quote', method: 'backend_acknowledged' });
+          try {
+            window.gtag('event', 'form_submit', { form_type: 'auto_insurance', confirmation_number: lastConfirmationNumber });
+            window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: 'auto', form_name: 'auto_quote', method: 'backend_acknowledged' });
+          } catch (_) { /* Tracking cannot block uploads. */ }
         }
         try { sessionStorage.setItem('lastQuoteConfirmation', lastConfirmationNumber); } catch (_) {}
       } else {
@@ -1239,13 +1260,13 @@
         trackEvent('auto_v2_test_submit', { confirmation_number: lastConfirmationNumber, used_dec_shortcut: state.usedDecShortcut });
         trackEvent('auto_v2_test_lead', { confirmation_number: lastConfirmationNumber, used_dec_shortcut: state.usedDecShortcut });
       }
-      clearSavedProgress();
 
       // 2. If declarations pages or registration photos were attached, send them via /api/policy-upload.
       //    If upload fails after quote succeeds, keep uploadedFiles and proceed to final screen with Retry option.
       if (uploadedFiles.length > 0) {
         try {
-          const uploadOk = await uploadAttachedFiles(lastUploadNotes);
+          const fileSignal = delivery?.files(lastConfirmationNumber);
+          const uploadOk = await uploadAttachedFiles(lastUploadNotes, fileSignal);
           if (!uploadOk) {
             uploadFailedAfterQuote = true;
             focusAlertIdNextRender = 'v2-upload-warn';
@@ -1259,14 +1280,24 @@
       submittingLive = false;
       return true;
     } catch (err) {
+      // A post-confirmation issue must never offer another quote submission.
+      if (finalSubmitted) {
+        submittingLive = false;
+        uploadFailedAfterQuote = uploadedFiles.length > 0;
+        return true;
+      }
       finishEvent('unconfirmed');
       // Quote submit failed: keep all answers and files intact so the user can retry.
       finalSubmitted = false;
       submittingLive = false;
       submitErrorMsg = 'We couldn’t confirm your request. Your answers are still here. Try again or call us for help.';
+      delivery?.close();
+      delivery = null;
       focusAlertIdNextRender = 'v2-submit-err';
       render();
       return false;
+    } finally {
+      delivery?.close();
     }
   }
 
@@ -1388,6 +1419,7 @@
   }
 
   window.addEventListener('popstate', e => {
+    if (submittingLive || finalSubmitted) return;
     // A coverage help panel owns the first Back press: it closes the panel and the form stays on this question.
     if (window.BLICoverageHelp && window.BLICoverageHelp.handlePopstate()) return;
     if (vehSheetHandlePopstate()) return;
@@ -4262,14 +4294,17 @@
     }
 
     // Mount Cloudflare Turnstile when slot is present (Step 19 or Step 18 Dec Shortcut)
+    interactiveCheck = false;
     const tsSlot = document.getElementById('v2-turnstile-slot');
-    if (tsSlot && window.turnstile && typeof window.turnstile.render === 'function' && !tsSlot.dataset.mounted) {
+    if (!submittingLive && tsSlot && window.turnstile && typeof window.turnstile.render === 'function' && !tsSlot.dataset.mounted) {
       tsSlot.dataset.mounted = '1';
       try {
         window.turnstile.render(tsSlot, {
           sitekey: TURNSTILE_SITE_KEY,
-          callback: window.onV2TurnstileSuccess,
-          'expired-callback': window.onV2TurnstileExpired
+          'before-interactive-callback': () => { if (tsSlot.isConnected) { turnstileToken = ''; interactiveCheck = true; } },
+          'after-interactive-callback': () => { if (tsSlot.isConnected) interactiveCheck = false; },
+          callback: token => { if (tsSlot.isConnected) { interactiveCheck = false; window.onV2TurnstileSuccess(token); } },
+          'expired-callback': () => { if (tsSlot.isConnected) window.onV2TurnstileExpired(); }
         });
       } catch (_) {}
     }

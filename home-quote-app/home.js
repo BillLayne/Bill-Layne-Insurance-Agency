@@ -965,15 +965,20 @@
     state.used_dec = false; state.dec_choice = ''; save(); return true;
   }
   // Starts the security check on the review screen. Called on every draw, and again while Send waits, in case its script loaded late.
+  let savingQuote = false;
   let boxNeeded = false;   // Cloudflare is showing its "Verify you are human" box and waiting for a tap
   function mountCheck() {
+    if (savingQuote) return;
     const slot = $('hq-turnstile');
     if (slot && window.turnstile && typeof window.turnstile.render === 'function' && !slot.dataset.mounted) {
       slot.dataset.mounted = '1';
       // On the new last step the check stays out of sight unless Cloudflare wants the customer to tick its box.
-      const quiet = window.BLILastStep ? { appearance: 'interaction-only', 'before-interactive-callback': () => { boxNeeded = true; }, 'after-interactive-callback': () => { boxNeeded = false; } } : {};
+      const quiet = window.BLILastStep ? { appearance: 'interaction-only',
+        'before-interactive-callback': () => {
+        if (LL || slot.isConnected) { if (!LL) turnstileToken = ''; boxNeeded = true; }
+      }, 'after-interactive-callback': () => { if (LL || slot.isConnected) boxNeeded = false; } } : {};
       boxNeeded = false;
-      try { window.turnstile.render(slot, Object.assign({ sitekey: TURNSTILE_SITE_KEY, callback: t => { turnstileToken = t; boxNeeded = false; }, 'expired-callback': () => { turnstileToken = ''; } }, quiet)); } catch (_) {}
+      try { window.turnstile.render(slot, Object.assign({ sitekey: TURNSTILE_SITE_KEY, callback: t => { if (LL || slot.isConnected) { turnstileToken = t; boxNeeded = false; } }, 'expired-callback': () => { if (LL || slot.isConnected) turnstileToken = ''; } }, quiet)); } catch (_) {}
     }
   }
   // Only controlled labels. Never include answers, free text, files or receipt IDs.
@@ -991,6 +996,10 @@
     finishEvent('send_attempt');
     if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { finishEvent('email_invalid'); editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
     if (decFilesLost()) { finishEvent('upload_missing'); stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
+    if (!LL && boxNeeded && !turnstileToken) {
+      $('hq-turnstile')?.scrollIntoView({ block: 'center' });
+      return;
+    }
     if (window.BLILastStep && !turnstileToken) {
       // Give the security check a few seconds, then send anyway (Bill, 2026-12-11): a stuck check must never cost a customer's
       // request. The server does not require the token, and the other quote forms already send without one.
@@ -1003,25 +1012,50 @@
       sending = false;
       if (stepId !== 'review') { finishEvent('left_during_check'); return; }
       finishEvent(turnstileToken ? 'check_ready' : boxNeeded ? 'check_interactive' : 'check_timeout');
+      if (!LL && boxNeeded && !turnstileToken) {
+        ['hq-send', 'v2-r3-send2', 'v2-m-next'].forEach(id => {
+          const b = $(id);
+          if (b) { b.disabled = false; b.textContent = 'Send my quote request'; }
+        });
+        if ($('additional_notes')) $('additional_notes').disabled = false;
+        if (status) status.textContent = 'Complete the security check, then tap Send again.';
+        $('hq-turnstile')?.scrollIntoView({ block: 'center' });
+        return;
+      }
     }
     if (!turnstileToken && !window.BLILastStep) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.'; render(); return; }
+    let delivery;
+    function closeProgress() {
+      savingQuote = false;
+      delivery?.close();
+      delivery = null;
+    }
+    function forgetDraft() {
+      try { sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem('bli_carry_contact'); } catch (_) {}
+    }
+    savingQuote = !LL;
     sending = true; sendError = ''; render();
     try {
       const payload = buildPayload();
       if (!LL) await attachQuoteKey(payload);
       finishEvent('save_started');
-      const r = await fetch('/api/quote-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      if (!LL) delivery = window.BLISending?.start();
+      const r = await fetch('/api/quote-submit', { signal: delivery?.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok !== true || !j.confirmationNumber) throw new Error('no-ack');
       confirmation = j.confirmationNumber; submitted = true;
+      if (!LL) forgetDraft();
       finishEvent('confirmed');
       if (LIVE && typeof window.gtag === 'function') {
-        window.gtag('event', 'form_submit', { form_type: 'home_insurance', confirmation_number: confirmation });
-        window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: LL ? 'landlord' : 'home', form_name: LL ? 'landlord_quote' : 'home_quote', method: 'backend_acknowledged' });
+        try {
+          window.gtag('event', 'form_submit', { form_type: 'home_insurance', confirmation_number: confirmation });
+          window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: LL ? 'landlord' : 'home', form_name: LL ? 'landlord_quote' : 'home_quote', method: 'backend_acknowledged' });
+        } catch (_) { /* Tracking cannot block uploads. */ }
       } else track('home_v2_test_submit', { confirmation_number: confirmation });
       if (files.length) {
         try {
-          const u = await fetch('/api/policy-upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+          const fileSignal = delivery?.files(confirmation);
+          const u = await fetch('/api/policy-upload', { signal: fileSignal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
             formType: 'policy-upload', policyType: 'home', name: (TP + state.firstname + ' ' + state.lastname).trim().slice(0, 150), phone: state.phone, email: state.email,
             currentCarrier: state.current_carrier.slice(0, 150), renewalDate: state.coverage_expiration, notes: (TP + 'Ref: ' + confirmation + ' | ' + payload.additional_notes).trim().slice(0, 6000),
             files: files.map(f => ({ name: f.name, type: f.type, base64: f.base64 })) }) });
@@ -1029,30 +1063,42 @@
           if (!u.ok || uj.ok !== true) uploadFailed = true;
         } catch (_) { uploadFailed = true; }
       }
-      try { sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem('bli_carry_contact'); } catch (_) {}
+      if (LL) forgetDraft();
+      closeProgress();
       sending = false; stepId = 'done'; history = ['done']; render(true); window.scrollTo(0, 0);
     } catch (_) {
+      closeProgress();
       sending = false;
+      if (!LL && submitted) {
+        uploadFailed = files.length > 0;
+        stepId = 'done'; history = ['done']; render(true);
+        return;
+      }
       finishEvent('unconfirmed');
       sendError = LL ? 'We could not confirm receipt of your quote request. Your answers are still here. Please try again or call us at 336-835-1993.'
         : 'We couldn’t confirm your request. Your answers are still here. Try again or call us for help.';
       render();
+    } finally {
+      closeProgress();
     }
   }
 
   // If someone leaves after giving contact details but before sending, tell the office so the team can follow up.
-  function sendPartial() {
+  function sendPartial(event) {
+    if (savingQuote && event?.type !== 'pagehide') return;
     if (!contactDone || submitted || sendPartial.sent || !state.email) return;
     sendPartial.sent = true;
+    const stoppedAt = savingQuote ? 'closed while sending' : stepId;
     const s = state, name = `${s.firstname} ${s.lastname}`.trim();
     const lines = [`${TP}Partial ${LL ? 'Landlord' : 'Home'} Quote`.trim(), `Stopped at: ${EYEBROW[stepId] || stepId} (${stepId})`, `Name: ${name}`, `Phone: ${s.phone}`, `Email: ${s.email}`,
       `Home: ${s.property_address}, ${s.city}, NC ${s.zip_code}`, `Ownership: ${LL ? 'LANDLORD - rental property' : s.is_owner}`, s.property_type ? `Type: ${label(LL ? LL_TYPES : PROPERTY_TYPES, s.property_type)}` : '',
       s.year_built ? `Year built: ${s.year_built}` : '', s.roof_age ? `Roof age: ${s.roof_age}` : '', s.previous_claims ? `Claims (5 yrs): ${s.previous_claims}${s.claim_details ? ' - ' + s.claim_details : ''}` : ''].filter(Boolean);
+    if (savingQuote) lines[1] = 'Stopped at: closed while sending. Check for a finished request before following up.';
     try {
       fetch('/api/homepage-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({
-        formType: 'contact', name: `${TP}[PARTIAL ${LL ? 'LANDLORD' : 'HOME'} QUOTE - Stopped at: ${stepId}] ${name}`.trim().slice(0, 150),
+        formType: 'contact', name: `${TP}[PARTIAL ${LL ? 'LANDLORD' : 'HOME'} QUOTE - Stopped at: ${stoppedAt}] ${name}`.trim().slice(0, 150),
         phone: String(s.phone).slice(0, 50), email: s.email.slice(0, 254), message: lines.join('\n').slice(0, 4900) }) }).catch(() => {});
-      track(LIVE ? 'partial_lead_saved' : 'home_v2_test_partial', { stopped_at: stepId });
+      track(LIVE ? 'partial_lead_saved' : 'home_v2_test_partial', { stopped_at: stoppedAt });
     } catch (_) {}
   }
 
@@ -1150,6 +1196,10 @@
     if (window.BLILastStep) BLILastStep.frame(stepId === 'review', 'hq-send');
     if (!LL && stepId === 'review') showQuoteHelp(stage, sendError, sending);
     mobileBar(showBack);
+    if (!LL && (stepId === 'done' || (stepId === 'review' && sendError))) {
+      const target = stage.querySelector('.v2-r3-err, .v2-error, .v2-upload-warn') || stage.querySelector('h1');
+      if (target) { target.tabIndex = -1; target.focus(); }
+    }
   }
   function mobileBar(showBack) {
     const bar = document.getElementById('v2-mobile-bar'); if (!bar) return;
@@ -1300,7 +1350,7 @@
     mountCheck();
   }
 
-  window.addEventListener('popstate', () => { if (claimEl && !claimEl.hidden) { closeClaimSheet(); return; } if (helpEl && !helpEl.hidden) { closeHelp(); return; } if (stepId !== 'done') back(); });
+  window.addEventListener('popstate', () => { if (savingQuote) return; if (claimEl && !claimEl.hidden) { closeClaimSheet(); return; } if (helpEl && !helpEl.hidden) { closeHelp(); return; } if (stepId !== 'done') back(); });
   // Leaving the tab for a minute counts as walking away; coming back in time cancels it.
   let awayTimer = null;
   document.addEventListener('visibilitychange', () => {
