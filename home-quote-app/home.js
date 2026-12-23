@@ -852,6 +852,7 @@
             <div class="v2-review-row"><div><div class="v2-review-label">${esc(l)}</div><div class="v2-review-val">${esc(v)}</div></div>
             <button type="button" class="v2-edit-btn" data-edit="${id}">Edit</button></div>`).join('')}</div>
           <div class="v2-turnstile-wrap" id="hq-turnstile"></div>
+          ${LL ? '' : '<div id="hq-wait" role="status" style="text-align:center;font-weight:700"></div>'}
           ${sendError ? `<div class="v2-error" role="alert">${esc(sendError)}</div>` : ''}
           <button type="button" class="v2-btn-gold" id="hq-send" ${sending ? 'disabled' : ''}>${sending ? 'Sending…' : 'Send my quote request'}</button>
           <p class="hq-fineprint">Requesting a quote does not bind, change or cancel coverage.</p>
@@ -967,6 +968,16 @@
   // Starts the security check on the review screen. Called on every draw, and again while Send waits, in case its script loaded late.
   let savingQuote = false;
   let boxNeeded = false;   // Cloudflare is showing its "Verify you are human" box and waiting for a tap
+  // One reminder per open quote, even if the review screen redraws during a retry.
+  let checkPrompted = false;
+  function promptForCheck() {
+    if (LL || !boxNeeded || turnstileToken || checkPrompted) return false;
+    checkPrompted = true;
+    const note = $('hq-wait');
+    if (note) note.textContent = 'Complete the security check, then tap Send again.';
+    $('hq-turnstile')?.scrollIntoView({ block: 'center' });
+    return true;
+  }
   function mountCheck() {
     if (savingQuote) return;
     const slot = $('hq-turnstile');
@@ -978,7 +989,12 @@
         if (LL || slot.isConnected) { if (!LL) turnstileToken = ''; boxNeeded = true; }
       }, 'after-interactive-callback': () => { if (LL || slot.isConnected) boxNeeded = false; } } : {};
       boxNeeded = false;
-      try { window.turnstile.render(slot, Object.assign({ sitekey: TURNSTILE_SITE_KEY, callback: t => { if (LL || slot.isConnected) { turnstileToken = t; boxNeeded = false; } }, 'expired-callback': () => { if (LL || slot.isConnected) turnstileToken = ''; } }, quiet)); } catch (_) {}
+      try { window.turnstile.render(slot, Object.assign({ sitekey: TURNSTILE_SITE_KEY, callback: t => {
+        if (!LL && !slot.isConnected) return;
+        turnstileToken = t;
+        boxNeeded = false;
+        if (!LL && t && checkPrompted && $('hq-wait')) $('hq-wait').textContent = 'Security check complete. Tap Send again.';
+      }, 'expired-callback': () => { if (LL || slot.isConnected) turnstileToken = ''; } }, quiet)); } catch (_) {}
     }
   }
   // Only controlled labels. Never include answers, free text, files or receipt IDs.
@@ -996,11 +1012,8 @@
     finishEvent('send_attempt');
     if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { finishEvent('email_invalid'); editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
     if (decFilesLost()) { finishEvent('upload_missing'); stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
-    if (!LL && boxNeeded && !turnstileToken) {
-      $('hq-turnstile')?.scrollIntoView({ block: 'center' });
-      return;
-    }
-    if (window.BLILastStep && !turnstileToken) {
+    if (promptForCheck()) return;
+    if (window.BLILastStep && !turnstileToken && !checkPrompted) {
       // Give the security check a few seconds, then send anyway (Bill, 2026-12-11): a stuck check must never cost a customer's
       // request. The server does not require the token, and the other quote forms already send without one.
       finishEvent('check_wait');
@@ -1012,18 +1025,16 @@
       sending = false;
       if (stepId !== 'review') { finishEvent('left_during_check'); return; }
       finishEvent(turnstileToken ? 'check_ready' : boxNeeded ? 'check_interactive' : 'check_timeout');
-      if (!LL && boxNeeded && !turnstileToken) {
+      if (promptForCheck()) {
         ['hq-send', 'v2-r3-send2', 'v2-m-next'].forEach(id => {
           const b = $(id);
           if (b) { b.disabled = false; b.textContent = 'Send my quote request'; }
         });
         if ($('additional_notes')) $('additional_notes').disabled = false;
-        if (status) status.textContent = 'Complete the security check, then tap Send again.';
-        $('hq-turnstile')?.scrollIntoView({ block: 'center' });
         return;
       }
     }
-    if (!turnstileToken && !window.BLILastStep) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.'; render(); return; }
+    if (!turnstileToken && !window.BLILastStep && !checkPrompted) { sendError = 'Please wait a moment for the security check to finish, then tap Send again.'; render(); return; }
     let delivery;
     function closeProgress() {
       savingQuote = false;

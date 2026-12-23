@@ -283,6 +283,8 @@
 
   let turnstileToken = '';
   let submittingLive = false;
+  // One reminder per open quote, even if the review screen redraws during a retry.
+  let checkPrompted = false;
   let interactiveCheck = false;
   let submitErrorMsg = '';
   window.onV2TurnstileSuccess = function (token) { turnstileToken = token || ''; };
@@ -1210,7 +1212,10 @@
 
   async function submitLiveQuote() {
     if (submittingLive || finalSubmitted) return false;
-    if (interactiveCheck && !turnstileToken) {
+    if (interactiveCheck && !turnstileToken && !checkPrompted) {
+      checkPrompted = true;
+      const note = document.getElementById('v2-check-note');
+      if (note) note.textContent = 'Complete the security check, then tap Send again.';
       document.getElementById('v2-turnstile-slot')?.scrollIntoView({ block: 'center' });
       return false;
     }
@@ -3036,7 +3041,7 @@
             <textarea id="additional_notes" name="additional_notes" class="v2-textarea">${escapeHtml(state.additional_notes)}</textarea>
           </div>
           </details>
-          ${isDecPath ? '<div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div>' : ''}
+          ${isDecPath ? '<div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div><div id="v2-check-note" role="status" aria-atomic="true" style="text-align:center;font-weight:700"></div>' : ''}
           ${submitErrorMsg && isDecPath ? `<div id="v2-submit-err" class="v2-error" role="alert" tabindex="-1">${escapeHtml(submitErrorMsg)}</div>` : ''}
           <div class="v2-actions-stack">
             <button type="button" class="${!isDecPath && THANKS2_ON && !step18HasExtras() ? 'v2-btn-outline' : 'v2-btn-gold'} v2-s18-btn" id="v2-step18-next" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : (isDecPath ? 'Send my quote request' : 'Continue to review &rarr;')}</button>
@@ -3244,7 +3249,7 @@
         ` : ''}
         ${REVIEW2_ON ? `<div class="v2-actions-stack v2-r2-send2"><button type="button" class="v2-btn-gold" id="v2-send-btn-2" ${submittingLive ? 'disabled' : ''}>${submittingLive ? 'Sending...' : `Send my quote request${REVIEW3_ON ? ' &rarr;' : ''}`}</button></div>` : ''}
         ${REVIEW2_ON ? decAttach : ''}
-        <div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div>
+        <div class="v2-turnstile-wrap" id="v2-turnstile-slot"></div><div id="v2-check-note" role="status" aria-atomic="true" style="text-align:center;font-weight:700"></div>
         ${REVIEW2_ON ? '' : sendBlock}
       `;
     }
@@ -4303,7 +4308,13 @@
           sitekey: TURNSTILE_SITE_KEY,
           'before-interactive-callback': () => { if (tsSlot.isConnected) { turnstileToken = ''; interactiveCheck = true; } },
           'after-interactive-callback': () => { if (tsSlot.isConnected) interactiveCheck = false; },
-          callback: token => { if (tsSlot.isConnected) { interactiveCheck = false; window.onV2TurnstileSuccess(token); } },
+          callback: token => {
+            if (!tsSlot.isConnected) return;
+            interactiveCheck = false;
+            window.onV2TurnstileSuccess(token);
+            const note = document.getElementById('v2-check-note');
+            if (token && note?.textContent) note.textContent = 'Security check complete. Tap Send again.';
+          },
           'expired-callback': () => { if (tsSlot.isConnected) window.onV2TurnstileExpired(); }
         });
       } catch (_) {}
