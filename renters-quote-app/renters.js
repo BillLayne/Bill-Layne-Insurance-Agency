@@ -410,22 +410,28 @@
   window.__RQ_PREVIEW_PAYLOAD__ = () => (LIVE ? null : buildPayload());
 
   async function send() {
-    if (sending) return;
+    if (sending || submitted) return;
     if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
     if (decFilesLost()) { stepId = 'handy'; history = ['rtype', 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
     if (state.effective_date < todayIso()) { sendError = window.BLILastStep ? 'The start date has passed. Tap Coverage below, then change “Coverage starts.”' : 'The start date has passed. Tap Edit next to “Coverage starts” and choose a new date.'; render(); return; }
     sending = true; sendError = ''; render();
+    let delivery;
     try {
-      const r = await fetch('/api/quote-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(buildPayload()) });
+      delivery = window.BLISending?.start();
+      const r = await fetch('/api/quote-submit', { signal: delivery?.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(buildPayload()) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok !== true || !/^RENTERS-[0-9]{6}-[A-Z0-9]{4}$/.test(j.confirmationNumber || '')) throw new Error('no-ack');
       confirmation = j.confirmationNumber; submitted = true;
-      if (HANDY_ON && UP.count()) await UP.send({ name: (TP + state.firstname + ' ' + state.lastname).trim(), phone: state.phone, email: state.email, carrier: state.current_carrier,
-        notes: TP + 'Ref: ' + confirmation + ' | Policy type: renters quote' + (usedDec() ? ' | The customer uploaded the declarations page and skipped the coverage questions.' : '') });
-      if (LIVE && typeof window.gtag === 'function') {
-        const detail = { form_name: 'renters_quote', service_line: 'renters', method: 'backend_acknowledged', cta_source: ctaSource };
-        window.gtag('event', 'form_submit', detail); window.gtag('event', 'generate_lead', detail);
-      } else track('renters_v2_test_submit', { confirmation_number: confirmation });
+      if (HANDY_ON && UP.count()) {
+        await UP.send({ name: (TP + state.firstname + ' ' + state.lastname).trim(), phone: state.phone, email: state.email, carrier: state.current_carrier,
+          notes: TP + 'Ref: ' + confirmation + ' | Policy type: renters quote' + (usedDec() ? ' | The customer uploaded the declarations page and skipped the coverage questions.' : '') }, delivery?.files(confirmation));
+      }
+      try {
+        if (LIVE && typeof window.gtag === 'function') {
+          const detail = { form_name: 'renters_quote', service_line: 'renters', method: 'backend_acknowledged', cta_source: ctaSource };
+          window.gtag('event', 'form_submit', detail); window.gtag('event', 'generate_lead', detail);
+        } else track('renters_v2_test_submit', { confirmation_number: confirmation });
+      } catch (_) { /* Analytics cannot undo a confirmed request. */ }
       try { sessionStorage.removeItem(STORAGE_KEY); sessionStorage.removeItem('bli_carry_contact'); } catch (_) {}
       sending = false; stepId = 'done'; history = ['done']; render(true); window.scrollTo(0, 0);
     } catch (_) {
@@ -433,6 +439,8 @@
       sending = false;
       sendError = 'We could not confirm that your request went through. Please do not send it again. Call us at 336-835-1993 or text (336) 827-9065 and our team will check.';
       render();
+    } finally {
+      delivery?.close();
     }
   }
 
@@ -597,7 +605,7 @@
     on('rq-send', send);
   }
 
-  window.addEventListener('popstate', () => { if (sheetEl && !sheetEl.hidden) { closeOverlay(sheetEl); return; } if (helpEl && !helpEl.hidden) { closeOverlay(helpEl); return; } if (stepId !== 'done') back(); });
+  window.addEventListener('popstate', () => { if (sending) return; if (sheetEl && !sheetEl.hidden) { closeOverlay(sheetEl); return; } if (helpEl && !helpEl.hidden) { closeOverlay(helpEl); return; } if (stepId !== 'done') back(); });
   let awayTimer = null;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') awayTimer = setTimeout(sendPartial, 60000);

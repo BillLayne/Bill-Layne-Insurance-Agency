@@ -1,7 +1,6 @@
-// Auto and Home only. The modal spans the save, then any separate file transfer.
+// Shared by the tap-through quote forms. The modal spans the save, then any separate file transfer.
 (() => {
   'use strict';
-  if (window.BLI_HQ_VARIANT === 'landlord') return;
 
   function start() {
     const panel = document.createElement('dialog');

@@ -78,10 +78,10 @@ window.BLIUpload = (function () {
   }
 
   // meta: { name, phone, email, carrier, notes }. Resolves true when the upload service confirms receipt.
-  async function send(meta) {
+  async function send(meta, signal) {
     if (!files.length) return true;
     try {
-      const r = await fetch('/api/policy-upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      const r = await fetch('/api/policy-upload', { signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
         formType: 'policy-upload', policyType: 'other', name: String(meta.name || '').slice(0, 150), phone: String(meta.phone || '').slice(0, 50), email: meta.email,
         currentCarrier: String(meta.carrier || '').slice(0, 150), renewalDate: '', notes: String(meta.notes || '').slice(0, 6000),
         files: files.map(f => ({ name: f.name, type: f.type, base64: f.base64 })) }) });

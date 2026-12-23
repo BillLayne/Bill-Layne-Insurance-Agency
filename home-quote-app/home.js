@@ -1008,7 +1008,7 @@
   }
 
   async function send() {
-    if (sending || (!LL && submitted)) return;
+    if (sending || submitted) return;
     finishEvent('send_attempt');
     if (window.BLILastStep && !BLILastStep.emailOk(state.email)) { finishEvent('email_invalid'); editReturn = 'review'; go('contact'); showErr(BLILastStep.emailMsg(state.email)); return; }
     if (decFilesLost()) { finishEvent('upload_missing'); stepId = 'handy'; history = [FIRST, 'handy']; sendError = ''; render(true); window.scrollTo(0, 0); return; }
@@ -1050,7 +1050,7 @@
       const payload = buildPayload();
       if (!LL) await attachQuoteKey(payload);
       finishEvent('save_started');
-      if (!LL) delivery = window.BLISending?.start();
+      delivery = window.BLISending?.start();
       const r = await fetch('/api/quote-submit', { signal: delivery?.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.ok !== true || !j.confirmationNumber) throw new Error('no-ack');
@@ -1080,7 +1080,7 @@
     } catch (_) {
       closeProgress();
       sending = false;
-      if (!LL && submitted) {
+      if (submitted) {
         uploadFailed = files.length > 0;
         stepId = 'done'; history = ['done']; render(true);
         return;
@@ -1361,7 +1361,7 @@
     mountCheck();
   }
 
-  window.addEventListener('popstate', () => { if (savingQuote) return; if (claimEl && !claimEl.hidden) { closeClaimSheet(); return; } if (helpEl && !helpEl.hidden) { closeHelp(); return; } if (stepId !== 'done') back(); });
+  window.addEventListener('popstate', () => { if (savingQuote || (LL && sending)) return; if (claimEl && !claimEl.hidden) { closeClaimSheet(); return; } if (helpEl && !helpEl.hidden) { closeHelp(); return; } if (stepId !== 'done') back(); });
   // Leaving the tab for a minute counts as walking away; coming back in time cancels it.
   let awayTimer = null;
   document.addEventListener('visibilitychange', () => {
