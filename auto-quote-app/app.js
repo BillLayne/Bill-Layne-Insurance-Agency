@@ -2516,7 +2516,7 @@
       const contactBtn = fixingContact ? 'Save and go back' : isDecContact ? 'Continue &rarr;' : 'Next: driver details &rarr;';
       body = `
         <h1 class="v2-heading" tabindex="-1">${contactHeading}</h1>
-        <p class="v2-sub">${contactNext}Only our local North Carolina team sees your details. We never sell your information.</p>
+        <p class="v2-sub">${contactNext}Our North Carolina team uses your details to prepare your quote. We never sell your information.</p>
         <div class="v2-col">
           <div class="v2-row-2">
             <div class="v2-field">
