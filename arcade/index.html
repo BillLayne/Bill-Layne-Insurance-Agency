@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Storm Shield Carolina</title>
+<meta name="claude:search" content="Storm Shield: Carolina is a free 3D arcade driving and action game from Bill Layne Insurance Agency in Elkin, North Carolina. Drive the armored Shield Runner truck through Elkin, the Yadkin Valley and the Blue Ridge, blast storm hazards, grab coverage power-ups, rescue neighbors and beat the villain Baron Lapse. Plays on phones and computers with touch, keyboard or gamepad, and ends with a plain-English report on what each kind of coverage does.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0d33">
+<meta name="format-detection" content="telephone=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Saira:ital,wdth,wght@0,50..125,500..900;1,50..125,500..900&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/ui.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="Storm Shield Carolina game view"></canvas>
+
+<!-- shared gradients, never hidden so every lockup can use them -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="gSteel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".42" stop-color="#cfe6ff"/><stop offset=".5" stop-color="#5c93e8"/><stop offset=".56" stop-color="#8fbcff"/><stop offset="1" stop-color="#f1f8ff"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffbe6"/><stop offset=".4" stop-color="#ffd966"/><stop offset=".5" stop-color="#d98413"/><stop offset=".58" stop-color="#ffc23a"/><stop offset="1" stop-color="#fff0a8"/>
+    </linearGradient>
+    <linearGradient id="gEmblem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7fb0ff"/><stop offset=".5" stop-color="#2f55b8"/><stop offset="1" stop-color="#14184d"/>
+    </linearGradient>
+    <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a0d33"/><stop offset=".45" stop-color="#2b2f80"/><stop offset=".72" stop-color="#b0578c"/><stop offset=".9" stop-color="#ff9a55"/><stop offset="1" stop-color="#ffd966"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<div id="loading" role="status" aria-label="Loading Storm Shield Carolina">
+  <svg class="l-art" viewBox="0 0 1200 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <rect width="1200" height="900" fill="url(#gSky)"/>
+    <circle cx="600" cy="600" r="150" fill="#ffe9a8"/>
+    <!-- Pilot Mountain and ridges -->
+    <path transform="translate(70 0)" d="M-90 640L0 610c120-50 210-40 300-70 60-20 80-60 110-66l8-52c6-14 84-14 92 0l10 54c50 14 70 50 130 66 150 40 330 0 550 60v300H0z" fill="#4a3479"/>
+    <path d="M0 670c200-60 420 20 600 0s420-70 600-20v250H0z" fill="#2c2566"/>
+    <path d="M0 722c260-44 900-44 1200 0v178H0z" fill="#171a52"/>
+    <path d="M560 700h80l420 200H140z" fill="#0d1038"/>
+    <path d="M596 704h8l4 22h-16zM590 740h20l8 44h-36zM578 806h44l22 94h-88z" fill="#ffd966"/>
+    <!-- the Baron, rolling in -->
+    <g class="baron"><path fill="#0a0d33" d="M760 250c-60 0-96-34-90-74 4-34 40-52 70-46 8-50 60-84 120-76 44 6 74 32 84 64 60-20 116 10 122 56 50 4 80 34 74 70-6 34-40 50-84 50-40 34-250 32-296-44z"/>
+    <path d="M812 176l66 26-60 10zM986 176l-66 26 60 10z" fill="#ff5f7a"/>
+    <path d="M900 270l-46 92h36l-30 88 96-116h-40l36-64z" fill="#ffd966"/></g>
+  </svg>
+  <div class="l-in">
+    <svg class="lockup" id="lockup" viewBox="0 0 640 350" role="img" aria-label="Storm Shield: Carolina">
+      <g transform="translate(320 164)">
+        <path d="M0-160l138 40v96C138 62 78 124 0 160-78 124-138 62-138-24v-96z" fill="#070a2c"/>
+        <path d="M0-148l126 36v88C126 54 72 112 0 146-72 112-126 54-126-24v-88z" fill="url(#gGold)"/>
+        <path d="M0-134l113 32v78C113 46 64 98 0 130-64 98-113 46-113-24v-78z" fill="url(#gEmblem)"/>
+        <path d="M0-134l113 32v78C113 46 64 98 0 130z" fill="#070a2c" opacity=".28"/>
+      </g>
+      <g class="lk-word" transform="translate(74 0) skewX(-12)">
+        <g class="lk-storm" font-size="142">
+          <g fill="#070a2c" stroke="#070a2c" stroke-width="20" stroke-linejoin="round">
+            <text x="72" y="152" textLength="420" lengthAdjust="spacingAndGlyphs">STORM</text><text x="72" y="162" textLength="420" lengthAdjust="spacingAndGlyphs">STORM</text></g>
+          <g fill="#1f3a94"><text x="72" y="160" textLength="420" lengthAdjust="spacingAndGlyphs">STORM</text><text x="72" y="157" textLength="420" lengthAdjust="spacingAndGlyphs">STORM</text><text x="72" y="154" textLength="420" lengthAdjust="spacingAndGlyphs">STORM</text></g>
+          <text x="72" y="150" textLength="420" lengthAdjust="spacingAndGlyphs" fill="url(#gSteel)" stroke="#fff" stroke-width="2.5">STORM</text>
+        </g>
+        <g class="lk-shield" font-size="168">
+          <g fill="#070a2c" stroke="#070a2c" stroke-width="22" stroke-linejoin="round">
+            <text x="36" y="278" textLength="520" lengthAdjust="spacingAndGlyphs">SHIELD</text><text x="36" y="290" textLength="520" lengthAdjust="spacingAndGlyphs">SHIELD</text></g>
+          <g fill="#8a4a06"><text x="36" y="288" textLength="520" lengthAdjust="spacingAndGlyphs">SHIELD</text><text x="36" y="284" textLength="520" lengthAdjust="spacingAndGlyphs">SHIELD</text><text x="36" y="280" textLength="520" lengthAdjust="spacingAndGlyphs">SHIELD</text></g>
+          <text x="36" y="276" textLength="520" lengthAdjust="spacingAndGlyphs" fill="url(#gGold)" stroke="#fffbe0" stroke-width="2.5">SHIELD</text>
+        </g>
+        <g class="lk-plate">
+          <path d="M150 296h338v46H150z" fill="#070a2c"/><path d="M156 301h326v36H156z" fill="#517ddd"/>
+          <text x="176" y="330" font-size="34" textLength="286" lengthAdjust="spacing" fill="#fff">CAROLINA</text>
+        </g>
+      </g>
+      <path class="lk-bolt" d="M604 6l-62 84h34l-28 62 82-92h-38l34-54z" fill="url(#gGold)" stroke="#070a2c" stroke-width="9" stroke-linejoin="round" paint-order="stroke"/>
+    </svg>
+    <div class="l-box">
+      <div class="l-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="l-fill"></i></div>
+      <p id="l-msg">Warming up the truck</p>
+    </div>
+  </div>
+</div>
+
+<div id="ui"></div>
+
+<noscript><p class="nojs">Storm Shield: Carolina needs JavaScript turned on. You can still call our team at 336-835-1993 or text 336-827-9065.</p></noscript>
+
+<script type="module">
+// Boot: loads each module in order so the bar reflects what has really arrived.
+const $ = (id) => document.getElementById(id);
+const bar = document.querySelector('.l-bar');
+const step = (p, msg) => { $('l-fill').style.transform = `scaleX(${p})`; bar.setAttribute('aria-valuenow', Math.round(p * 100)); if (msg) $('l-msg').textContent = msg; };
+let failed = false;
+function fail(kind, err) {
+  if (failed) return; failed = true;
+  console.warn('[storm-shield] could not start:', err && err.message || err);
+  const gl = kind === 'webgl';
+  const L = $('loading'); L.hidden = false; L.classList.remove('out'); L.classList.add('bad');
+  L.querySelector('.l-box').innerHTML = `<h1>${gl ? 'This screen cannot draw 3D' : 'The truck would not start'}</h1>
+    <p>${gl ? 'The game needs WebGL. Turn on hardware acceleration, or open this page in a current version of Chrome, Safari, Edge or Firefox.' : 'Part of the game did not load. Check your connection, then reload the page.'}</p>
+    <button type="button" class="btn gold" onclick="location.reload()"><span>Reload</span></button>
+    <p class="l-cta">Here for the agency? Call <a target="_blank" rel="noopener" style="white-space:nowrap" href="tel:+13368351993">336-835-1993</a> or text <a target="_blank" rel="noopener" style="white-space:nowrap" href="sms:+13368279065">336-827-9065</a>.</p>`;
+}
+window.__bootFail = fail;
+const hasGL = () => { try { const c = document.createElement('canvas'); const g = c.getContext('webgl2') || c.getContext('webgl'); g?.getExtension('WEBGL_lose_context')?.loseContext(); return !!g; } catch { return false; } };
+const slow = setTimeout(() => { if (!failed) $('l-msg').textContent = 'Still loading. Slow back road today.'; }, 12000);
+(async () => {
+  if (!hasGL()) return fail('webgl', 'no WebGL');
+  try {
+    step(0.06, 'Warming up the truck');
+    await import('three'); step(0.55, 'Polishing the shield');
+    await import('./js/story.js'); await import('./js/ui.js'); step(0.66, 'Tuning the radio');
+    await import('./js/audio.js'); step(0.72, 'Painting the Blue Ridge');
+    await import('./js/gfx.js'); step(0.88, 'Checking the forecast');
+    const m = await import('./js/main.js'); step(0.95, 'Here we go');
+    const go = m.boot || m.main || m.init || m.default; if (typeof go === 'function') await go();
+    step(1);
+  } catch (e) { fail(/webgl/i.test(String(e)) ? 'webgl' : 'module', e); }
+  clearTimeout(slow);
+})();
+</script>
+</body>
+</html>
