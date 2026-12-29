@@ -41,7 +41,8 @@ export async function boot() {
     },
     onQuit: toTitle, onSkip: () => {}, onMute: () => {},
     onReduce: (r) => { save.reduce = { shake: !!r.shake, flash: !!r.flash }; store(); applyReduce(); },
-    onQuality: (q) => { quality = q; save.quality = q; store(); gfx.setQuality(q); auto.on = false; }
+    onQuality: (q) => { quality = q; save.quality = q; store(); auto.on = false;
+      if (mode === 'title') resetPreview(); else gfx.setQuality(q); }
   });
 
   const HINTS = {
@@ -63,10 +64,15 @@ export async function boot() {
 
   function toTitle() {
     scores.reset();
+    resetPreview();
     runId++; mode = 'title'; game.clear(); game.phase = 'idle'; game.W = 26; game.px = game.ppx = game.target = 0; game.vx = 0; game.shield = null; game.boostE = 0; game.inv = 0; game.mult = 1; game.clock.reset(); game.simScale = 1; game.skid = 0; atBossRetry = false; current.finished = false;
     gfx.slowmoTint(0); gfx.setStage(STAGE_ORDER[0]); gfx.setStorm(0.05); gfx.player.setDamage(0); gfx.cinematic('title'); audio.stopEngine(); audio.music('title'); ui.screen('title', titleData());
   }
   function startStage(m, s) {
+    if (mode === 'title') {
+      gfx.preview(0, quality);
+      last = 0;
+    }
     runId++; current = { mode: m, stage: s, finished: false }; atBossRetry = false;
     game.clear(); game.phase = 'idle'; game.W = 30; game.clock.reset(); game.simScale = 1; gfx.slowmoTint(0); gfx.player.setDamage(0); gfx.setStage(s); audio.music(s);
     if (m === 'endless') return beginPlay({});
@@ -177,12 +183,13 @@ export async function boot() {
 
   // ---------- lifecycle ----------
   addEventListener('blur', () => { keys.clear(); pause(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause();
+    if (mode === 'title') { last = 0; nextDraw = 0; } });
   const resize = () => gfx.resize(innerWidth, innerHeight);
   addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); resize();
   let lost = false;
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; pause(); setTimeout(() => { if (lost && window.__bootFail) window.__bootFail('webgl', 'context lost'); }, 6000); });
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; last = 0; gfx.setQuality(quality); resize(); });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; last = 0; if (mode === 'title') resetPreview(); else gfx.setQuality(quality); resize(); });
 
   // ---------- adaptive quality ----------
   // gfx.auto watches real frame times after warm-up: it trims resolution first, then steps the tier
@@ -203,9 +210,38 @@ export async function boot() {
     if (current.mode === "endless" && game.loop > before && game.loop <= 2) scores.advance(game.loop + 1);
     if (mode === 'title' || (mode === 'cutscene' && game.phase === 'idle') || mode === 'report') { game.px *= 0.98; game.vx = 0; game.boostE *= 0.95; }
   }
+  // Pace the opening animation independently from the driving loop. Keep the
+  // deadline on the display clock and skip missed slots instead of catching up.
+  const slot = 1000 / 30;
+  let nextDraw = 0, nextCheck = 0, checks = 0, previewId = 0;
+  let frames = 0, elapsed = 0, warmOK = false, danger = false;
+  function resetPreview() {
+    previewId++;
+    last = nextDraw = checks = frames = elapsed = 0;
+    nextCheck = performance.now() + 850;
+    warmOK = danger = false;
+    gfx.preview(quality === 'low' ? 215000 : phone ? 345000 : 450000, quality);
+  }
+  function previewDue(t) {
+    if (document.hidden) { last = nextDraw = 0; return false; }
+    if (t < nextDraw - 1) return false;
+    nextDraw = !nextDraw || t - nextDraw > slot ? t + slot : nextDraw + slot;
+    if (last) {
+      elapsed += t - last;
+      frames++;
+    }
+    if (danger || (frames >= 4 && elapsed >= 750)) {
+      warmOK = !danger && elapsed / frames < 36;
+      if (danger || elapsed / frames > 40) gfx.trimPreview();
+      frames = elapsed = 0;
+      danger = false;
+    }
+    return true;
+  }
   function frame(t) {
     requestAnimationFrame(frame);
     if (!autorun || lost) { last = t; return; }
+    if (mode === 'title' && !previewDue(t)) return;
     const real = last ? (t - last) / 1000 : TICK; last = t;
     const dt = Math.min(real, 0.1), paused = mode === 'paused';
     if (!bot) readInput();
@@ -216,18 +252,23 @@ export async function boot() {
     game.present(clamp(acc / TICK, 0, 1), dt, paused);
     if (mode === 'play') { game.hud(); audio.engine(clamp((game.W - 25) / 65, 0, 1), game.boostE); audio.skid(game.skid * (paused ? 0 : 1), WET[game.stageId] || 0); audio.intensity(game.heat); }
     audio.ambience(mode === 'paused' || mode === 'report' ? 0.35 : 1, AMB[mode === 'title' ? 'elkin' : game.stageId || current.stage], game.phase === 'idle' ? 0.25 : clamp(game.W / 75, 0, 1), game.cfg ? game.progress || 0 : 0);
-    gfx.render(); if (mode === 'title' && checks < 6 && ++checkN % 45 === 0) selfCheck();
-  }
-  // The title picture is never dark. If a phone or PC shows large dead areas, step down to simpler graphics by itself.
-  let checks = 0, checkN = 0;
-  function selfCheck() {
-    checks++; let k = 0; try { k = gfx.blackShare(); } catch { return; }
-    if (gfx.shaderFails) gfx.safeMode();
-    if (k > 0.22) { gfx.safeMode(); if (quality !== 'low') { quality = quality === 'high' ? 'med' : 'low'; gfx.setQuality(quality); ui.screen('title', titleData()); } }
+    gfx.render();
+    if (mode === 'title' && checks < 6 && performance.now() >= nextCheck) {
+      const token = previewId;
+      checks++;
+      nextCheck = performance.now() + 2400;
+      if (gfx.shaderFails) gfx.safeMode();
+      gfx.checkPicture(share => {
+        if (mode !== 'title' || token !== previewId || lost || share <= .22) return;
+        gfx.safeMode();
+        danger = true;
+        nextCheck = performance.now() + 700;
+      });
+    }
   }
 
-  if (gfx.prewarm) { try { await gfx.prewarm(); } catch (e) { console.warn('prewarm', e); } }
+  if (gfx.prewarm) { try { await gfx.prewarm(); await gfx.readyForTitle(); } catch (e) { console.warn('prewarm', e); } }
   toTitle();
   requestAnimationFrame(frame);
-  gfx.idleWarm?.(() => mode !== 'play' && autorun && !lost); // other roads, bosses and the low tier, between the action
+  gfx.idleWarm?.(() => (mode === 'title' ? warmOK : mode !== 'play') && autorun && !lost); // other roads, bosses and the low tier, between the action
 }

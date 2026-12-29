@@ -38,6 +38,8 @@ export function createGfx(canvas, { quality = 'high' } = {}) {
   const lowQ = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { uFlash: GRADE.uFlash, uHit: GRADE.uHit }, transparent: true, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,0.0,1.0); }', fragmentShader: 'varying vec2 v; uniform vec4 uFlash; uniform float uHit; void main(){ float r=length(v)*.72; float a=smoothstep(.55,1.15,r)*.42; vec3 c=vec3(.6,0.0,0.0)*uHit; a=max(a,uHit*smoothstep(.5,1.1,r)*.6); gl_FragColor=vec4(mix(c,uFlash.rgb,uFlash.a),max(a,uFlash.a)); }' })); lowQ.frustumCulled = false; lowQ.renderOrder = 99; scene.add(lowQ);
 
   // ---------------------------------------------------------------- state
+  // Only the opening drive has a pixel budget. HUD, menus and gameplay stay full size.
+  let titlePixels = 0;
   const sets = {}, bossPool = {}; let stage = null, stageId = null, storm = 0, stormT = 0, q = TIERS[quality], W = 2, H = 2, dprK = 1;
   let time = 0, speed = 0, dist = 0, steerCam = 0, boost = 0, slowT = 0, slow = 0, trauma = 0, flashA = 0, boltK = 0, hit = 0, punch = 0, trans = null, nextFar = 3, turnPh = Math.random() * 9;
   // Photosensitivity guard: every full-screen flash (flashScreen, lightning, hurt) passes through here.
@@ -130,7 +132,19 @@ export function createGfx(canvas, { quality = 'high' } = {}) {
       if (!stage) return; ents.sync(time, glows, stageId !== 'elkin'); glows.end(); if (dirty) { parts.flush(); chunks.flush(); dirty = false; }
       GRADE.uBoost.value = clamp(boost * .85 + punch * .8) * (rmq.matches ? .35 : lerp(.35, 1, reduce.shake)); GRADE.uSlow.value = slow; screenFx(); GRADE.uHit.value = hit; GRADE.uFlash.value.set(flashC.r, flashC.g, flashC.b, flashA); renderer.info.reset(); renderer.setRenderTarget(null);
       if (q.post) { lowQ.visible = false; post.bloom.strength = stage.bloom; post.render(scene, camera); } else { lowQ.visible = true; renderer.render(scene, camera); }
-      if (gfx.auto) watchSpeed();
+      if (gfx.auto && !titlePixels) watchSpeed();
+    },
+    preview(pixels, playQuality) {
+      // Never apply a previous driving resolution probe to the menu, or vice versa.
+      probe = null; forget(); lastR = 0;
+      titlePixels = pixels;
+      gfx.setQuality(pixels ? 'low' : playQuality);
+    },
+    trimPreview() {
+      if (titlePixels <= 118000) return false;
+      titlePixels = Math.max(118000, Math.floor(titlePixels * .64));
+      sizeAll();
+      return true;
     },
     resize(w, h) { W = Math.max(2, w); H = Math.max(2, h); sizeAll(); },
     setQuality(name) { if (!TIERS[name]) return; quality = gfx.quality = name; q = TIERS[name]; dprK = 1; parts.scale = q.parts; key.castShadow = !!q.shadow; if (q.shadow && key.shadow.mapSize.x !== q.shadow) { key.shadow.mapSize.set(q.shadow, q.shadow); if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; } } truck.blob.visible = true; for (const id in sets) sets[id].meshes.forEach(m => { m.castShadow = m.userData.cast && (name === 'high' || m.userData.mid); m.count = Math.ceil(m.userData.full * (name === 'high' ? 1 : m.userData.thin)); }); ents.setShadows(name === 'high'); truck.setDetail(name === 'high'); sizeAll(); },
@@ -143,6 +157,9 @@ export function createGfx(canvas, { quality = 'high' } = {}) {
       for (let i = 0; i < kinds.length; i++) { const k = kinds[i], h = ents.spawn(k.startsWith('debris') ? 'debris' : k, { variant: +k.slice(6) || 0 }); h.obj.position.set((i % 7 - 3) * 2, 1, -14 - i); list.push(h); } await step(.45);
       for (const k of ['explosion', 'claimBlast', 'lightning', 'confetti']) recipes[k](0, 1, -12, NOOPT); gfx.update(.016, { speed: 10, playerX: 0, boost: 1 }); truck.shield.visible = true; rain.mesh.visible = true; rain.g.instanceCount = 10;
       try { renderer.setRenderTarget(q.post ? post.rt : null); await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => setTimeout(r, 9000))]); } catch (e) { /* compile lazily instead */ } await step(.85);
+      // Compile the driving shaders above, but draw the warm-up at preview cost.
+      // Do this under the loading screen, before the first visible title frame.
+      gfx.preview(240000, quality);
       gfx.render(); list.forEach(h => ents.release(h)); for (let i = 0; i < parts.a.length; i += 20) parts.a[i + 3] = -100; parts.lo = 0; parts.hi = parts.a.length / 20 - 1; for (let i = 0; i < chunks.A.array.length; i += 4) chunks.A.array[i + 3] = -100; chunks.dirty = true; dome.visible = false; for (const it of bolts.items) it.m.visible = false; boltK = punch = trauma = flashA = 0; boost = 0; lights[0].t = lights[1].t = 9; dist = 0; gfx.auto = auto; lastR = 0; onProgress(1);
     },
     // Everything else (other roads, bosses, the low tier for an automatic step down) is built and compiled a few
@@ -162,12 +179,63 @@ export function createGfx(canvas, { quality = 'high' } = {}) {
       for (const id of Object.keys(STAGES)) if (!sets[id]) jobs.push(() => { queue(buildStage(id).group, false); });
       for (const k of Object.keys(BOSSES)) jobs.push(() => { const b = bossPool[k] || (bossPool[k] = new BOSSES[k](atlas)); for (const m of ALL_MATS) m.envMapIntensity = m.userData.envK * stage.envI; later.push(b.obj); queue(b.obj, false); });
       if (quality !== 'low') jobs.push(() => { queue(scene, true); for (const o of later) queue(o, true); });
-      while (jobs.length) { gfx.warm.left = jobs.length; await wait(90); if (!allowed() || document.hidden) continue; try { await jobs.shift()(); } catch (e) { /* it will compile when first drawn */ } } gfx.warm.left = 0;
+      while (jobs.length) { gfx.warm.left = jobs.length; await wait(titlePixels ? 450 : 180); if (!allowed() || document.hidden) continue; try { await jobs.shift()(); } catch (e) { /* it will compile when first drawn */ } } gfx.warm.left = 0;
     },
-    // Look at the finished picture the way a player would: how much of it is dead black? Call right after render().
-    blackShare() {
-      const n = 24; if (!probeC) { probeC = document.createElement('canvas'); probeC.width = probeC.height = n; } const c = probeC.getContext('2d', { willReadFrequently: true }); if (!c) return 0;
-      c.drawImage(canvas, 0, 0, n, n); const d = c.getImageData(0, 0, n, n).data; let k = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 9) k++; return k / (n * n);
+    // Keep initial shader work behind the loader, bounded even on a lost context.
+    async readyForTitle() {
+      const gl = renderer.getContext();
+      if (!renderer.capabilities.isWebGL2 || gl.isContextLost()) return;
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!sync) return;
+      const limit = performance.now() + 1800;
+      try {
+        while (!gl.isContextLost() && performance.now() < limit &&
+               gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          await new Promise(resolve => setTimeout(resolve, 16));
+        }
+      } finally { gl.deleteSync(sync); }
+    },
+    // On WebGL 2, poll the frame copy without blocking the animation thread.
+    checkPicture(done) {
+      const gl = renderer.getContext();
+      if (!renderer.capabilities.isWebGL2) {
+        // WebGL 1 has no pixel pack buffers. Only check the small preview.
+        const n = 24;
+        if (!probeC) { probeC = document.createElement('canvas'); probeC.width = probeC.height = n; }
+        const c = probeC.getContext('2d', { willReadFrequently: true });
+        if (c) { c.drawImage(canvas, 0, 0, n, n); done(blackFraction(c.getImageData(0, 0, n, n).data, n, n)); }
+        return;
+      }
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+      if (!w || !h || gl.isContextLost()) return;
+      const buffer = gl.createBuffer();
+      if (!buffer) return;
+      let sync, tries = 0;
+      const release = () => {
+        if (sync) gl.deleteSync(sync);
+        gl.deleteBuffer(buffer);
+      };
+      try {
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+        sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      } catch { release(); return; }
+      finally { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); }
+      if (!sync) { release(); return; }
+      function poll() {
+        if (gl.isContextLost() || ++tries > 90) return release();
+        const status = gl.clientWaitSync(sync, 0, 0);
+        if (status === gl.TIMEOUT_EXPIRED) return requestAnimationFrame(poll);
+        if (status === gl.WAIT_FAILED) return release();
+        const bytes = new Uint8Array(w * h * 4);
+        try {
+          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes);
+        } finally { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); release(); }
+        done(blackFraction(bytes, w, h));
+      }
+      requestAnimationFrame(poll);
     },
     get shaderFails() { return shaderFails; }, safeMode() { truck.safePaint(); },
     dispose() { renderer.dispose(); },
@@ -190,13 +258,24 @@ export function createGfx(canvas, { quality = 'high' } = {}) {
     const crawl = slowSum / slowN > 70; forget(); settle = 700; if (dprK > .73 && !(crawl && gfx.quality !== 'low')) { dprK -= .14; sizeAll(); } else stepTier();
   }
   function stepTier() { forget(); settle = 700; if (gfx.quality === 'low') { sizeAll(); return; } gfx.setQuality(gfx.quality === 'high' ? 'med' : 'low'); if (gfx.onQuality) gfx.onQuality(gfx.quality); }
+  function blackFraction(bytes, w, h) {
+    let black = 0;
+    for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
+      const i = 4 * (Math.floor((y + .5) * h / 24) * w + Math.floor((x + .5) * w / 24));
+      if (bytes[i] + bytes[i + 1] + bytes[i + 2] < 9) black++;
+    }
+    return black / 576;
+  }
   let probeC = null, dirty = false; const sv = new THREE.Vector3();
   function screenFx() { // sun shafts, boost heat haze and edge streak strength for the grade pass
     GRADE.uSpeed.value = cam.mode === 'play' || cam.mode === 'boss' ? clamp(speed / 55) * reduce.shake * (rmq.matches ? 0 : 1) : 0;
     sv.copy(U.uSunDir.value).multiplyScalar(200).add(camera.position); sv.project(camera); const on = sv.z < 1 && Math.abs(sv.x) < 1.35 && Math.abs(sv.y) < 1.5, S = GRADE.uSunS.value; S.set(sv.x * .5 + .5, sv.y * .5 + .5, on ? (stageId === 'elkin' ? 1 : stageId === 'ridge' ? .55 : .4) * (1 - storm * .5) : 0, 0); GRADE.uShaft.value.copy(stage.sunCol);
     const o = truck.obj.position; sv.set(o.x, .25, o.z + 5.2).project(camera); GRADE.uHeat.value.set(sv.x * .5 + .5, sv.y * .5 + .5, .085, clamp(boost) * (cam.mode === 'play' || cam.mode === 'boss' ? 1 : .4));
   }
-  function sizeAll() { const d = Math.max(.5, Math.min(window.devicePixelRatio || 1, q.dpr) * dprK), pw = Math.round(W * d), ph = Math.round(H * d); renderer.setPixelRatio(1); renderer.setSize(pw, ph, false); camera.aspect = W / H; camera.updateProjectionMatrix(); GRADE.uAsp.value = W / H; if (q.post) post.size(pw, ph, q.post === 2); }
+  function sizeAll() {
+    const d = titlePixels ? Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(titlePixels / (W * H)))
+      : Math.max(.5, Math.min(window.devicePixelRatio || 1, q.dpr) * dprK);
+    const pw = Math.round(W * d), ph = Math.round(H * d); renderer.setPixelRatio(1); renderer.setSize(pw, ph, false); camera.aspect = W / H; camera.updateProjectionMatrix(); GRADE.uAsp.value = W / H; if (q.post) post.size(pw, ph, q.post === 2); }
   gfx.setQuality(quality);
   return gfx;
 }
