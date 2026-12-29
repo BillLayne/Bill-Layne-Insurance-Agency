@@ -1,3 +1,4 @@
+import * as scores from './scores.js';
 // Storm Shield: Carolina - boot, main loop, input, screens, saves, debug hooks.
 import * as THREE from 'three';
 import { createGfx } from './gfx.js';
@@ -23,16 +24,17 @@ export async function boot() {
   const gfx = createGfx(canvas, { quality });
 
   // ---------- screens ----------
+  let launch = "start";
   let mode = 'title'; // title | cutscene | play | paused | report
   let device = coarse || noHover ? 'touch' : 'keys';
   let current = { mode: 'story', stage: 'elkin' }, carryStart = null, nextCarry = null, atBossRetry = false, skipDialogs = false, bot = null, runId = 0;
   const titleData = () => ({ best: save.best, unlocked: STAGE_ORDER.slice(0, save.unlocked), endless: save.endless, quality });
 
   const ui = createUI(document.getElementById('ui'), {
-    onStart: (m, s) => { carryStart = null; startStage(m, s); },
-    onNext: () => { const i = STAGE_ORDER.indexOf(current.stage) + 1; carryStart = STAGE_ORDER[i] ? nextCarry : null; startStage('story', STAGE_ORDER[i] || 'elkin'); },
+    onStart: (m, s) => { launch = "start"; carryStart = null; startStage(m, s); },
+    onNext: () => { launch = "next"; const i = STAGE_ORDER.indexOf(current.stage) + 1; carryStart = STAGE_ORDER[i] ? nextCarry : null; startStage('story', STAGE_ORDER[i] || 'elkin'); },
     onResume: resume,
-    onRestart: () => {
+    onRestart: () => { launch = "retry";
       if (current.finished) { carryStart = null; return startStage('story', 'elkin'); }
       if (atBossRetry && current.mode === 'story') return beginPlay({ atBoss: true });
       beginPlay({});
@@ -60,6 +62,7 @@ export async function boot() {
   const stageOf = (id) => STORY.stages.find((s) => s.id === id) || STORY.stages[0];
 
   function toTitle() {
+    scores.reset();
     runId++; mode = 'title'; game.clear(); game.phase = 'idle'; game.W = 26; game.px = game.ppx = game.target = 0; game.vx = 0; game.shield = null; game.boostE = 0; game.inv = 0; game.mult = 1; game.clock.reset(); game.simScale = 1; game.skid = 0; atBossRetry = false; current.finished = false;
     gfx.slowmoTint(0); gfx.setStage(STAGE_ORDER[0]); gfx.setStorm(0.05); gfx.player.setDamage(0); gfx.cinematic('title'); audio.stopEngine(); audio.music('title'); ui.screen('title', titleData());
   }
@@ -74,6 +77,7 @@ export async function boot() {
     const carry = atBoss ? { ...(carryStart || { rental: 0, claim: 0.25, time: 0 }), score: game.scoreAtBoss, claim: 0.5 } : carryStart;
     if (game.stageId !== s || current.mode === 'endless') gfx.setStage(s);
     game.begin(current.mode, s, { carry, atBoss, seed: debugSeed });
+    scores.begin(launch, current.mode, STAGE_ORDER.indexOf(s) + 1); launch = "start";
     mode = 'play'; gfx.cinematic('play'); ui.screen('play'); audio.music(s);
     if (!atBoss) { const st = stageOf(s); ui.banner(current.mode === 'endless' ? 'ROUND 1' : st.name, current.mode === 'endless' ? st.name : st.place, 'stage'); }
   }
@@ -87,6 +91,7 @@ export async function boot() {
   function record(st) { const best = st.score > save.best; if (best) save.best = Math.round(st.score); store(); return save.best; }
   function stageClear() {
     const st = game.stats, i = STAGE_ORDER.indexOf(current.stage), last = i === 2; st.best = record(st); st.hasNext = !last;
+    scores.finish(st.score, last ? "won" : "checkpoint");
     save.unlocked = Math.max(save.unlocked, Math.min(3, i + 2)); if (last) save.endless = true; store();
     nextCarry = { score: game.score, rental: game.rentals, claim: Math.max(0.25, game.claim), time: 0 }; atBossRetry = false;
     game.phase = 'idle'; mode = 'cutscene'; audio.music('victory'); audio.sfx('win'); audio.stopEngine(); gfx.cinematic('victory'); ui.screen('cutscene');
@@ -94,6 +99,7 @@ export async function boot() {
     talk(last ? s.outro.concat(STORY.ending) : s.outro, () => { mode = 'report'; if (last) { current.finished = true; ui.screen('ending', st); } else ui.screen('stageclear', st); });
   }
   function gameOver() {
+    scores.finish(game.stats.score, 'over');
     const st = game.stats; st.best = record(st); mode = 'report'; audio.stopEngine(); audio.music('gameover'); audio.sfx('lose'); ui.screen('gameover', st);
   }
   function pause() { if (mode !== 'play') return; mode = 'paused'; clearInput(); audio.stopEngine(); audio.skid(0); ui.screen('pause', { quality }); }
@@ -137,6 +143,7 @@ export async function boot() {
 
   const LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], BOOST = ['ShiftLeft', 'ShiftRight', 'ArrowUp', 'KeyW'];
   addEventListener('keydown', (e) => {
+    if (document.querySelector('#scores[open]')) return;
     if (ui.dialogActive) return;
     if (e.code === 'Escape' || e.code === 'KeyP') { if (e.repeat) return; if (mode === 'play') pause(); else if (mode === 'paused') resume(); return; }
     if (mode !== 'play') return;
@@ -191,7 +198,9 @@ export async function boot() {
   let last = 0, acc = 0, autorun = true, debugSeed;
   function tick() {
     if (bot && mode === 'play') bot.drive(game, TICK);
+    const before = game.loop;
     game.update(TICK);
+    if (current.mode === "endless" && game.loop > before && game.loop <= 2) scores.advance(game.loop + 1);
     if (mode === 'title' || (mode === 'cutscene' && game.phase === 'idle') || mode === 'report') { game.px *= 0.98; game.vx = 0; game.boostE *= 0.95; }
   }
   function frame(t) {
@@ -216,19 +225,6 @@ export async function boot() {
     if (gfx.shaderFails) gfx.safeMode();
     if (k > 0.22) { gfx.safeMode(); if (quality !== 'low') { quality = quality === 'high' ? 'med' : 'low'; gfx.setQuality(quality); ui.screen('title', titleData()); } }
   }
-
-  // ---------- debug hooks (tests and curious folks) ----------
-  window.__game = {
-    state: () => ({ screen: mode, ui: ui.current, phase: game.phase, stage: game.stageId || current.stage, mode: current.mode, score: Math.round(game.score || 0), health: game.health, px: game.px, vx: game.vx, W: game.W, dist: game.dist, progress: game.course ? game.progress : 0,
-      claim: game.claim, boost: game.boostMeter, boosting: game.boosting, combo: game.combo, mult: game.mult, shield: game.shield, rentals: game.rentals, ents: game.ents.length, bolts: game.bolts.length, loop: game.loop, quality, hits: game.hits,
-      boss: game.boss ? { hp: game.boss.hp, max: game.boss.max, phase: game.boss.phase, state: game.boss.state, attack: game.boss.name, x: game.boss.x, z: game.boss.z } : null, blocked: { ...game.blocked }, exposed: { ...game.exposed } }),
-    start(m = 'story', s = 'elkin') { runId++; current = { mode: m, stage: s, finished: false }; carryStart = null; atBossRetry = false; gfx.setStage(s); beginPlay({}); },
-    step(dt = TICK, n = 1) { for (let i = 0; i < n; i++) { if (!bot) readInput(); if (mode !== 'paused') { let k = Math.max(1, Math.round(dt / TICK)); while (k--) tick(); } acc = TICK; game.present(1, dt, mode === 'paused'); } acc = 0; if (mode === 'play') game.hud(); gfx.render(); return this.state(); },
-    bot(on = true, skill = 0.75) { bot = on ? new Bot(skill) : null; clearInput(); }, god(on = true) { game.godMode = on; },
-    warp(p) { if (!game.course) return; const c = game.course; game.dist = game.pdist = game.segStart + (c.length - game.segStart) * p; for (const e of game.ents) e.dead = true; while (c.head < c.queue.length && c.queue[c.head].d < game.dist + 60) c.head++; },
-    boss() { this.warp(1); }, autorun(b = true) { autorun = b; last = 0; }, seed(s) { debugSeed = s; }, dialogs(b) { skipDialogs = !b; },
-    pause, resume, game, gfx, ui, audio, save
-  };
 
   if (gfx.prewarm) { try { await gfx.prewarm(); } catch (e) { console.warn('prewarm', e); } }
   toTitle();

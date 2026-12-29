@@ -134,7 +134,7 @@ export function createUI(root = document.getElementById('ui') || document.body, 
   <div class="dlg" role="dialog" aria-label="Radio call"><div class="call"><div class="pic"></div><div class="say"><h2></h2><p aria-live="polite"></p></div><span class="nx">${icon('play')}</span></div><button type="button" class="skip" data-act="skip">Skip</button></div>
 
   <section class="scr s-title" aria-label="Title">
-    <div class="tools">${tool('full', 'full', 'Full screen')}${tool('quality', 'gear', 'Graphics quality')}${tool('comfort', 'eye', 'Comfort settings')}${tool('mute', 'sound', 'Mute sound')}</div>
+    <div class="tools"><button type="button" class="sc-race" data-sc="board">NC Top 10</button>${tool('full', 'full', 'Full screen')}${tool('quality', 'gear', 'Graphics quality')}${tool('comfort', 'eye', 'Comfort settings')}${tool('mute', 'sound', 'Mute sound')}</div>
     <div class="t-top">${lockup}</div>
     <div class="t-menu">${btn('start', 'Start', 'gold big', 'play')}<div class="row">${btn('stages', 'Choose stage')}${btn('howto', 'How to play')}</div></div>
     <footer class="t-foot">${logo}<p><span class="t-best"></span>${esc(R.disclaimer)}</p></footer>
@@ -209,11 +209,11 @@ export function createUI(root = document.getElementById('ui') || document.body, 
     el.report.innerHTML = `<div class="scroll"><div class="rep ${kind}">
       <div class="rl"><h2>${esc(R.heads[kind])}</h2><p class="sub">${esc(kind === 'stageclear' && stage ? `${stage.name}. ${R.subs[kind]}` : R.subs[kind])}</p>
         <div class="tally"><div class="big"><b data-n>${calm() ? fmt(sc) : 0}</b><small>${isBest ? 'New best score' : `Best ${fmt(Math.max(bestV, d.best || 0))}`}</small></div><div class="stamp"><small>Rank</small><b>${esc(d.rank || rankOf(sc))}</b></div></div>
-        ${st.length ? `<ul class="stats">${st.map((s) => `<li><b>${esc(s[0])}</b>${esc(s[1])}</li>`).join('')}</ul>` : ''}</div>
+        ${st.length ? `<ul class="stats">${st.map((s) => `<li><b>${esc(s[0])}</b>${esc(s[1])}</li>`).join('')}</ul>` : ''}<div class="sc-pair"><button data-sc="board">NC Top 10</button><button data-sc="share">Share my score</button></div><p class="sc-local">Your score stays off the public board unless you enter it.</p></div>
       <div class="rr"><h3>${esc(R.title)}</h3><ul class="rows">${used.length ? used.map(row).join('') : `<li class="none"><p>${esc(R.clean)}</p></li>`}</ul>
         <p class="hedge">${total ? '' : used.length ? 'Every hit here had a coverage that could have helped. ' : ''}${esc(R.hedge)}</p></div>
       <div class="cta"><p>${esc(R.ctaLead)}</p><h3>${esc(R.cta)}</h3>
-        <div class="links"><a href="${R.call.href}" target="_blank" rel="noopener">${icon('phone')}<span><small>Call</small>${R.call.label}</span></a><a href="${R.text.href}" target="_blank" rel="noopener">${icon('text')}<span><small>Text</small>${R.text.label}</span></a><a class="w" href="${R.web.href}" target="_blank" rel="noopener">${icon('globe')}<span>${R.web.label}</span></a></div>
+        <div class="links"><a href="${R.call.href}" target="_blank" rel="noopener" data-tap="call">${icon('phone')}<span><small>Call</small>${R.call.label}</span></a><a href="${R.text.href}" target="_blank" rel="noopener" data-tap="text">${icon('text')}<span><small>Text</small>${R.text.label}</span></a><a class="w" href="${R.web.href}" target="_blank" rel="noopener" data-tap="website">${icon('globe')}<span>${R.web.label}</span></a></div>
         <div class="sig">${logo}<p>${esc(STORY.tagline)}<br>${esc(R.address)}</p></div><p class="fine">${esc(R.disclaimer)}</p></div>
     </div></div><button type="button" class="peek" data-act="cta">${esc(R.cta)}</button><div class="acts">${btn('menu', 'Title')}${next ? btn('restart', 'Replay') : ''}${next ? btn('next', 'Next stage', 'gold', 'play') : btn('restart', kind === 'gameover' ? 'Try again' : 'Play again', 'gold', 'play')}</div>`;
     // short link down to the contact card, only while the card is out of sight
@@ -268,6 +268,7 @@ export function createUI(root = document.getElementById('ui') || document.body, 
 
   // keyboard: arrows move between controls, Enter activates, Escape goes back, dialog keys
   addEventListener('keydown', (e) => {
+    if (document.querySelector('#scores[open]')) return;
     wake(); root.classList.add('kb'); const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (dlg) {
       if (e.key === 'Escape') { stop(); finishDialog(); } else if (e.key === 'Enter' || e.key === ' ') { stop(); if (!e.repeat) advance(); }
@@ -285,8 +286,8 @@ export function createUI(root = document.getElementById('ui') || document.body, 
   }, true);
 
   // no text selection, callouts, pinch or double-tap zoom over the game
-  document.addEventListener('contextmenu', (e) => { if (!e.target.closest?.('a')) e.preventDefault(); });
-  document.addEventListener('selectstart', (e) => e.preventDefault());
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest?.('a, #scores')) e.preventDefault(); });
+  document.addEventListener('selectstart', (e) => { if (!e.target.closest?.('#scores')) e.preventDefault(); });
   document.addEventListener('touchmove', (e) => { if (e.touches.length === 1 && e.target.closest?.('#game, .pads button') && e.cancelable) e.preventDefault(); }, { passive: false });
 
   // ---------- HUD ----------
