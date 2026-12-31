@@ -47,9 +47,8 @@
     } catch (_) { return null; }
   }
   let d1NameOpen = false;
-  const ASSET_BASE = (function () { try { return new URL('.', document.currentScript.src).href; } catch (_) { return './'; } })();
 
-  // ─── FALLBACK DATA (mirrors logos.json & makes.json so file:// double-click works with zero fetch errors) ───
+  // These embedded tables must match logos.json and makes.json before release.
   const FALLBACK_LOGOS = {
     representedAutoCarriers: [
       { name: 'Progressive', logo: 'https://img.billlayneinsurance.com/i/2026/08/progressive-logo-rpu5dp.png', enabled: true, order: 1 },
@@ -277,7 +276,7 @@
   function fireFormStart() {       // same event the previous form sent on first input
     if (!LIVE || formStartSent) return;
     formStartSent = true;
-    if (typeof window.gtag === 'function') window.gtag('event', 'form_start', { form_type: 'auto_insurance', cta_source: ctaSource });
+    if (typeof window.gtag === 'function') window.gtag('event', 'form_start', { form_type: 'auto_insurance', cta_source: quoteSource() });
   }
   const forceEmptyLogos = params.get('test_empty_logos') === '1';
 
@@ -290,8 +289,8 @@
   window.onV2TurnstileSuccess = function (token) { turnstileToken = token || ''; };
   window.onV2TurnstileExpired = function () { turnstileToken = ''; };
 
-  let logoConfig = FALLBACK_LOGOS;
-  let makesConfig = FALLBACK_MAKES;
+  const logoConfig = FALLBACK_LOGOS;
+  const makesConfig = FALLBACK_MAKES;
   const modelCache = {};
 
   const emptyVeh = () => ({ make: '', year: '', model: '', vin: '', isCustomMake: false });
@@ -351,6 +350,20 @@
   });
 
   let state = defaultState();
+  // Only reuse an existing calculator label on an untagged return to the same saved request.
+  const calculatorLabels = new Set([
+      "car_cost_calc_bridge",
+      "car_cost_calc_closing",
+      "car_cost_calc_hero",
+      "car_cost_calc_ins_field",
+      "car_cost_calc_ins_line",
+      "car_cost_calc_mobile_bar",
+      "car_cost_calc_results"
+  ]);
+  function quoteSource() {
+    if (LIVE && !srcParam && calculatorLabels.has(state.cta_source)) return state.cta_source;
+    return ctaSource;
+  }
   let uploadedFiles = [];
   let currentStepId = 'step_1';
   let historyStack = ['step_1'];
@@ -524,7 +537,7 @@
 
   function trackEvent(eventName, detail) {
     const payload = Object.assign(LIVE ? {
-      cta_source: ctaSource,
+      cta_source: quoteSource(),
       form_name: 'auto_quote',
       form_type: 'auto_insurance',
       step_id: currentStepId
@@ -784,7 +797,7 @@
         form_type: 'auto_insurance',
         confirmation_number: confNum,
         turnstile_token: turnstileToken || '',
-        cta_source: ctaSource,
+        cta_source: quoteSource(),
         firstname: `${TEST_PREFIX} ${state.firstname}`.trim(),
         lastname: state.lastname,
         email: state.email,
@@ -889,7 +902,7 @@
       form_type: 'auto_insurance',
       confirmation_number: confNum,
       turnstile_token: turnstileToken || '',
-      cta_source: ctaSource,
+      cta_source: quoteSource(),
       firstname: `${TEST_PREFIX} ${state.firstname}`.trim(),
       lastname: state.lastname,
       email: state.email,
@@ -4340,25 +4353,10 @@
     if (mc) mc.addEventListener('click', () => menuDialog.close());
   }
 
-  async function init() {
+  function init() {
     // A ZIP typed on the homepage arrives as ?zip=27101 and fills the address screen.
     try { const z = params.get('zip'); if (z && /^[0-9]{5}$/.test(z) && !state.zip_code) state.zip_code = z; } catch (_) {}
-    if (window.location.protocol !== 'file:') {
-      try {
-        const [lr, mr] = await Promise.all([
-          fetch(ASSET_BASE + 'logos.json', { cache: 'no-store' }),
-          fetch(ASSET_BASE + 'makes.json', { cache: 'no-store' })
-        ]);
-        if (lr.ok) logoConfig = await lr.json();
-        if (mr.ok) makesConfig = await mr.json();
-      } catch (_) {
-        logoConfig = FALLBACK_LOGOS;
-        makesConfig = FALLBACK_MAKES;
-      }
-    } else {
-      logoConfig = FALLBACK_LOGOS;
-      makesConfig = FALLBACK_MAKES;
-    }
+    // Use the embedded tables immediately, even if the network stalls.
     loadSessionState();
     if (window.history && typeof window.history.replaceState === 'function') {
       try { window.history.replaceState({ stepId: currentStepId, stack: historyStack.slice() }, ''); } catch (_) {}
