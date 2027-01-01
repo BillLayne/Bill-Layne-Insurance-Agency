@@ -1,15 +1,15 @@
 /* Bill Layne Home Inventory AI - lightweight offline app-shell cache */
-const CACHE = 'bli-home-inventory-v2-20261231';
+const CACHE = 'bli-home-inventory-v2-20270101';
 const SHELL_ASSETS = [
   '/home-inventory/',
   '/home-inventory/index.html',
-  '/home-inventory/inventory.css?v=20261231',
+  '/home-inventory/inventory.css?v=20270101',
   '/home-inventory/manifest.json',
   '/home-inventory/js/constants.js',
   '/home-inventory/js/db.js',
   '/home-inventory/js/api.js',
   '/home-inventory/js/pdf.js',
-  '/home-inventory/js/app.js?v=20261231',
+  '/home-inventory/js/app.js?v=20270101',
   '/home-inventory/assets/home-inventory-hero-visual.webp',
   '/home-inventory/assets/home-inventory-hero-mobile.webp'
 ];
