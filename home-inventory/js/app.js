@@ -11,7 +11,7 @@ import {
   classifySubLimit,
   getRoomTip,
   getSubLimitMeta
-} from './constants.js';
+} from './constants.js?v=20270101';
 import {
   blobToDataUrl,
   deleteMediaBlob,
