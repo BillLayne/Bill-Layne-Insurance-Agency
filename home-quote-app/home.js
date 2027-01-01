@@ -16,8 +16,41 @@
   const STORAGE_KEY = LL ? (LIVE ? 'bli_landlord_quote_session' : 'bli_landlord_v2_test_session') : (LIVE ? 'bli_home_quote_session' : 'bli_home_v2_test_session');
   const TURNSTILE_SITE_KEY = '0x4AAAAAADs4upS36xby4dVi';
   const params = new URLSearchParams(window.location.search);
-  const srcParam = (params.get('src') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
-  const ctaSource = LL ? (LIVE ? (srcParam || 'landlord_quote') : 'landlord_v2_test') : (LIVE ? (srcParam || 'direct') : 'home_v2_test');
+  const incomingSource = params.get('src') || '';
+  const safeSource = params.getAll('src').length === 1 && /^[a-z][a-z0-9_-]{0,59}$/i.test(incomingSource)
+    && !/(?:\d[-_]*){9,}/.test(incomingSource) ? incomingSource : '';
+  const srcParam = LL ? incomingSource.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60) : safeSource;
+  // Placement identifies a page, never a household or acquisition channel.
+  const entryPages = new Set(['homepage_comparison', 'auto_center_comparison', 'home_center_comparison', 'car_cost_comparison', 'renewal_dates_comparison', 'resources_comparison', 'guide_comparison']);
+  const entryButtons = new Set(['bundle_calc_mobile', 'bundle_calc_early', 'bundle_calc_result', 'auto_v2_done_bundle']);
+  const entryTags = params.getAll('calc_placement');
+  const cleanEntry = params.getAll('src').length === 1 && params.get('src') === srcParam;
+  let entryButton = LIVE && !LL && cleanEntry && entryButtons.has(srcParam) ? srcParam : '';
+  let entryPage = entryButton && entryTags.length === 1 && entryPages.has(entryTags[0]) ? entryTags[0] : '';
+  function entryAnalytics() {
+    return entryButton ? { cta_source: entryButton, ...placementFields() } : {};
+  }
+  function placementFields() {
+    return entryPage ? { calc_placement: entryPage } : {};
+  }
+  function restoreEntry(saved, stamp) {
+    // Never override an explicit new route, even a malformed one.
+    const age = Date.now() - stamp;
+    if (!(LIVE && !LL) || params.has('src') || params.has('calc_placement') ||
+        !Number.isFinite(age) || age < 0 || age > 7 * 86400000 || !entryButtons.has(saved.entryButton)) return;
+    entryButton = saved.entryButton;
+    entryPage = entryPages.has(saved.entryPage) ? saved.entryPage : '';
+    ctaSource = entryButton;
+  }
+  function tagPartner(stage) {
+    const link = stage.querySelector('[data-bundle-next]');
+    if (!entryPage || !link) return;
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || url.pathname !== '/auto-quote') return;
+    url.searchParams.set('calc_placement', entryPage);
+    link.href = url.pathname + url.search;
+  }
+  let ctaSource = LL ? (LIVE ? (srcParam || 'landlord_quote') : 'landlord_v2_test') : (LIVE ? (srcParam || 'direct') : 'home_v2_test');
   const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
   const ICON_BASE = '/quote-shared/icons/quote-icon-';
@@ -190,11 +223,12 @@
   let sending = false, sendError = '', confirmation = '', uploadFailed = false, contactDone = false, submitted = false, formStarted = false;
   let helpEl = null;
 
-  function save() { try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ state, stepId, history, contactDone, t: Date.now() })); } catch (_) {} }
+  function save() { try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...(!LL ? { entryButton, entryPage } : {}), state, stepId, history, contactDone, t: Date.now() })); } catch (_) {} }
   function restore() {
     try {
       const raw = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || 'null');
       if (raw && raw.state && raw.stepId && raw.stepId !== 'done') {
+        if (raw.stepId !== FIRST) restoreEntry(raw, raw.t);
         state = Object.assign(blank(), raw.state); stepId = raw.stepId; history = raw.history || [stepId]; contactDone = !!raw.contactDone;
       }
     } catch (_) {}
@@ -235,6 +269,7 @@
       if (incomingStreet) {
         if (state.property_address && state.property_address.toLowerCase() !== incomingStreet.toLowerCase()) {
           state = blank(); stepId = FIRST; history = [FIRST]; contactDone = false;
+          if (!LL && !params.has('src')) { entryPage = entryButton = ''; ctaSource = LIVE ? 'direct' : 'home_v2_test'; }
         }
         if (!state.property_address) {
           state.property_address = incomingStreet.slice(0, 120);
@@ -280,13 +315,13 @@
   }
 
   function track(name, detail) {
-    const base = LIVE ? { cta_source: ctaSource, form_name: LL ? 'landlord_quote' : 'home_quote', form_type: 'home_insurance', step_id: stepId }
+    const base = LIVE ? { cta_source: ctaSource, ...placementFields(), form_name: LL ? 'landlord_quote' : 'home_quote', form_type: 'home_insurance', step_id: stepId }
       : { traffic_type: 'internal', cta_source: ctaSource, form_name: LL ? 'landlord_quote_v2_test' : 'home_quote_v2_test', step_id: stepId };
     if (typeof window.gtag === 'function') window.gtag('event', name, Object.assign(base, detail || {}));
   }
   function fireFormStart() {
     if (formStarted) return; formStarted = true;
-    if (LIVE && typeof window.gtag === 'function') window.gtag('event', 'form_start', { form_type: 'home_insurance', cta_source: ctaSource });
+    if (LIVE && typeof window.gtag === 'function') window.gtag('event', 'form_start', { form_type: 'home_insurance', cta_source: ctaSource, ...placementFields() });
   }
 
   // ---------- Flow ----------
@@ -590,7 +625,7 @@
           </div>` : '';
         return `
         <h1 class="v2-heading">${s.is_owner === 'buying' ? 'What is the address of the home you’re buying?' : 'What is the address of the home?'}</h1>
-        <p class="v2-sub">We can look up the home in county records and fill in the details for you.</p>
+        <p class="v2-sub">${LL ? 'We can look up the home in county records and fill in the details for you.' : 'Enter the home address. We can check county records, or you can answer the questions yourself.'}</p>
         <div class="v2-col">
           <div class="v2-field"><label for="property_address">Street address</label>
             <input id="property_address" class="v2-input" type="text" autocomplete="street-address" autocapitalize="words" enterkeyhint="next" value="${esc(s.property_address)}"></div>
@@ -606,7 +641,7 @@
             <button type="button" class="v2-btn-outline" style="width:100%" id="hq-find">Look it up again</button>
           </div>` : found || `<div class="v2-actions-stack">
             <button type="button" class="v2-btn-gold" id="hq-find" ${lookup.busy ? 'disabled' : ''}>${lookup.busy ? 'Finding your home…' : 'Find my home details &rarr;'}</button>
-            <button type="button" class="v2-btn-outline" style="width:100%" id="hq-addr-skip">${lookup.msg ? 'Continue &rarr;' : 'Skip the lookup'}</button>
+            <button type="button" class="v2-btn-outline" style="width:100%" id="hq-addr-skip">${LL ? (lookup.msg ? 'Continue &rarr;' : 'Skip the lookup') : 'Enter home details myself'}</button>
           </div>`}
         </div>
         ${why('North Carolina home insurance is priced by the home itself and where it sits. The address lets our team check the right county and fire district.')}`;
@@ -720,7 +755,7 @@
 
       case 'contact': return `
         <h1 class="v2-heading">You&rsquo;re halfway there. Who is this quote for?</h1>
-        <p class="v2-sub"><strong>Next: the coverage you&rsquo;d like.</strong> We send your quotes by text or email.</p>
+        <p class="v2-sub"><strong>Next: the coverage you&rsquo;d like.</strong> ${LL ? 'We send your quotes by text or email.' : 'We use these details to follow up by text or email.'}</p>
         <div class="v2-col">
           <div class="hq-two">
             <div class="v2-field"><label for="firstname">First name</label><input id="firstname" class="v2-input" type="text" autocomplete="given-name" autocapitalize="words" value="${esc(s.firstname)}"></div>
@@ -872,7 +907,7 @@
         ${!wantsSecondForm() && uploadFailed ? '<div class="v2-upload-warn" role="alert"><div class="v2-upload-warn-title">Your quote request was received, but your files did not upload.</div>Please text a photo to (336) 827-9065 or reply to your confirmation email with the file.</div>' : ''}
         ${!LL && !wantsSecondForm() ? (window.BLIBundle && submitted && confirmation
           ? window.BLIBundle.card(s.bundle_auto)
-          : (LIVE && s.bundle_auto !== 'no' ? '<a class="v2-btn-outline" href="/auto-quote?src=home_v2_done_bundle">Start an auto quote</a>' : '')) : ''}
+          : (LIVE && s.bundle_auto !== 'no' ? '<a class="v2-btn-outline" data-bundle-next href="/auto-quote?src=home_v2_done_bundle">Start an auto quote</a>' : '')) : ''}
         ${TY() ? TY().next() : ''}
         <div class="v2-final-actions">
           <a class="v2-btn-gold" href="tel:3368351993" data-source="home_v2_final_call">Call 336-835-1993</a>
@@ -958,7 +993,7 @@
       water_backup: !!s.water_backup, jewelry_valuables: !!s.jewelry_valuables, home_business: !!s.home_business, flood_interest: false,
       identity_theft: !!s.identity_theft, umbrella_interest: !!s.umbrella_interest,
       bundle_auto: s.bundle_auto, has_pool: s.has_pool, liability_items: s.liability_items, security_system: s.security_system,
-      additional_notes: (TP + notes).trim(), county: s.county, lead_source: ctaSource, cta_source: ctaSource,
+      additional_notes: (TP + notes).trim(), county: s.county, lead_source: ctaSource, cta_source: ctaSource, ...placementFields(),
       confirmation_number: conf, turnstile_token: turnstileToken
     };
   }
@@ -1007,7 +1042,7 @@
     try {
       const meta = { form_name: 'home_quote', quote_path: usedDec() ? 'upload' : 'standard', finish_stage: stage };
       if (!LIVE) meta.traffic_type = 'internal';
-      window.gtag('event', 'quote_finish', meta);
+      window.gtag('event', 'quote_finish', { ...meta, ...entryAnalytics() });
     } catch (_) { /* Diagnostics must never interrupt a request. */ }
   }
 
@@ -1063,8 +1098,8 @@
       finishEvent('confirmed');
       if (LIVE && typeof window.gtag === 'function') {
         try {
-          window.gtag('event', 'form_submit', { form_type: 'home_insurance', confirmation_number: confirmation });
-          window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: LL ? 'landlord' : 'home', form_name: LL ? 'landlord_quote' : 'home_quote', method: 'backend_acknowledged' });
+          window.gtag('event', 'form_submit', LL ? { form_type: 'home_insurance', confirmation_number: confirmation } : { form_type: 'home_insurance', ...entryAnalytics() });
+          window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: LL ? 'landlord' : 'home', form_name: LL ? 'landlord_quote' : 'home_quote', method: 'backend_acknowledged', ...entryAnalytics() });
         } catch (_) { /* Tracking cannot block uploads. */ }
       } else track('home_v2_test_submit', { confirmation_number: confirmation });
       if (files.length) {
@@ -1109,12 +1144,28 @@
       `Home: ${s.property_address}, ${s.city}, NC ${s.zip_code}`, `Ownership: ${LL ? 'LANDLORD - rental property' : s.is_owner}`, s.property_type ? `Type: ${label(LL ? LL_TYPES : PROPERTY_TYPES, s.property_type)}` : '',
       s.year_built ? `Year built: ${s.year_built}` : '', s.roof_age ? `Roof age: ${s.roof_age}` : '', s.previous_claims ? `Claims (5 yrs): ${s.previous_claims}${s.claim_details ? ' - ' + s.claim_details : ''}` : ''].filter(Boolean);
     if (savingQuote) lines[1] = 'Stopped at: closed while sending. Check for a finished request before following up.';
+    const detail = { step_id: stepId, stopped_at: stoppedAt };
+    let request;
     try {
-      fetch('/api/homepage-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({
+      request = fetch('/api/homepage-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({
         formType: 'contact', name: `${TP}[PARTIAL ${LL ? 'LANDLORD' : 'HOME'} QUOTE - Stopped at: ${stoppedAt}] ${name}`.trim().slice(0, 150),
-        phone: String(s.phone).slice(0, 50), email: s.email.slice(0, 254), message: lines.join('\n').slice(0, 4900) }) }).catch(() => {});
-      track(LIVE ? 'partial_lead_saved' : 'home_v2_test_partial', { stopped_at: stoppedAt });
-    } catch (_) {}
+        phone: String(s.phone).slice(0, 50), email: s.email.slice(0, 254), message: lines.join('\n').slice(0, 4900) }) });
+    } catch (_) { return; }
+    if (!LIVE || LL) { request.catch(() => {}); track(LIVE ? 'partial_lead_saved' : 'home_v2_test_partial', detail); return; }
+    // A tab can close before a reply. An attempt alone never confirms an office alert.
+    const report = name => {
+      try {
+        if (typeof window.gtag === 'function') window.gtag('event', name, {
+          form_name: 'home_quote', form_type: 'home_insurance', ...detail, ...entryAnalytics()
+        });
+      } catch (_) { /* Never interfere with a request. */ }
+    };
+    report('partial_lead_attempt');
+    request.then(async response => {
+      const result = response.ok && await response.json();
+      report(result && result.ok === true && result.formType === 'contact'
+        ? 'partial_lead_saved' : 'partial_lead_unconfirmed');
+    }).catch(() => report('partial_lead_unconfirmed'));
   }
 
   // ---------- Claim details sheet: opens when they answer Yes to "any claims?" ----------
@@ -1251,7 +1302,7 @@
     if (!wantsSecondForm()) return;
     try {
       window.history.replaceState({ ...window.history.state,
-        bliAutoNext: { at: Date.now(), uploadFailed: !!uploadFailed }
+        bliAutoNext: { at: Date.now(), uploadFailed: !!uploadFailed, ...placementFields() }
       }, '');
     } catch (_) { /* The on-screen offer still works without history access. */ }
   }
@@ -1278,6 +1329,10 @@
       const issue = marker.uploadFailed ? '<div class="v2-upload-warn" role="alert">Your Home files did not upload. Please reply to your confirmation email with the files or call us at 336-835-1993.</div>' : '';
       stage.innerHTML = issue + nextAutoCard(true, age > 30 * 60 * 1000) +
         '<p class="bn-restart"><a href="/home-quote">Start a new Home request</a> · <a href="tel:3368351993">Call us</a></p>';
+      if (age <= 30 * 60 * 1000 && entryPages.has(marker.calc_placement)) {
+        entryPage = marker.calc_placement;
+        tagPartner(stage);
+      }
       stage.querySelector('.bn-restart a').addEventListener('click', event => {
         if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && !event.defaultPrevented) clearAutoStep();
       });
@@ -1307,6 +1362,7 @@
       <div class="v2-eyebrow">${LL ? (EYEBROW[stepId] || '').replace('YOUR HOME', 'YOUR RENTAL') : (stepId === 'household' && inlineNote() || stepId === 'notes' ? 'NEXT UP · REVIEW AND SEND' : EYEBROW[stepId] || '')}</div>${LL ? llWords(screen()) : screen()}</div>`;
     bind();
     if (!LL && window.BLIBundle && stepId === 'contact') window.BLIBundle.fill(stage);
+    if (!LL && stepId === 'done' && submitted && confirmation) tagPartner(stage);
     if (!LL && window.BLIBundle && stepId === 'done' && submitted && confirmation) {
       window.BLIBundle.bind(stage, state);
       keepAutoStep();
@@ -1479,7 +1535,12 @@
   window.addEventListener('pageshow', event => {
     if (!event.persisted || !wantsSecondForm()) return;
     const offer = document.querySelector('#stage .bn-flow');
-    if (offer) offer.outerHTML = nextAutoCard(true);
+    if (offer) {
+      const age = Date.now() - window.history.state?.bliAutoNext?.at;
+      const fresh = age >= 0 && age <= 30 * 60 * 1000;
+      offer.outerHTML = nextAutoCard(true, !fresh);
+      if (fresh) tagPartner(document.getElementById('stage'));
+    }
   });
 
   // Insurer logos come from the auto form's list so both forms stay in step.
@@ -1499,4 +1560,11 @@
   if (decFilesLost() && sequence().includes('handy')) { stepId = 'handy'; history = [FIRST, 'handy']; }
   if (!sequence().includes(stepId)) { stepId = FIRST; history = [FIRST]; }
   render();
+  if (LIVE && !LL) {
+    if (stepId !== FIRST && (params.has('src') || params.has('calc_placement'))) save();
+    if (typeof window.gtag === 'function') window.gtag('event', 'home_v2_step_view', {
+      form_name: 'home_quote', form_type: 'home_insurance', step_id: stepId,
+      view_kind: stepId === FIRST ? 'entry' : 'resume', ...entryAnalytics()
+    });
+  }
 })();

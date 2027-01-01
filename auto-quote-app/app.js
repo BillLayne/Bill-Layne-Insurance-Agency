@@ -270,13 +270,46 @@
   const TURNSTILE_SITE_KEY = '0x4AAAAAADs4upS36xby4dVi';
   const TEST_PREFIX = LIVE ? '' : '[TEST AUTO V2]';
   const params = new URLSearchParams(window.location.search);
-  const srcParam = (params.get('src') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
-  const ctaSource = LIVE ? (srcParam || 'direct') : 'auto_v2_test';
+  const incomingSource = params.get('src') || '';
+  const safeSource = params.getAll('src').length === 1 && /^[a-z][a-z0-9_-]{0,59}$/i.test(incomingSource)
+    && !/(?:\d[-_]*){9,}/.test(incomingSource) ? incomingSource : '';
+  const srcParam = safeSource;
+  // Placement identifies a page, never a household or acquisition channel.
+  const entryPages = new Set(['homepage_comparison', 'auto_center_comparison', 'home_center_comparison', 'car_cost_comparison', 'renewal_dates_comparison', 'resources_comparison', 'guide_comparison']);
+  const entryButtons = new Set(['bundle_calc_mobile', 'bundle_calc_auto_only', 'home_quote_done', 'home_v2_done_bundle']);
+  const entryTags = params.getAll('calc_placement');
+  const cleanEntry = params.getAll('src').length === 1 && params.get('src') === srcParam;
+  let entryButton = LIVE && cleanEntry && entryButtons.has(srcParam) ? srcParam : '';
+  let entryPage = entryButton && entryTags.length === 1 && entryPages.has(entryTags[0]) ? entryTags[0] : '';
+  function entryAnalytics() {
+    return entryButton ? { cta_source: entryButton, ...placementFields() } : {};
+  }
+  function placementFields() {
+    return entryPage ? { calc_placement: entryPage } : {};
+  }
+  function restoreEntry(saved, stamp) {
+    // Never override an explicit new route, even a malformed one.
+    const age = Date.now() - stamp;
+    if (!(LIVE) || params.has('src') || params.has('calc_placement') ||
+        !Number.isFinite(age) || age < 0 || age > 7 * 86400000 || !entryButtons.has(saved.entryButton)) return;
+    entryButton = saved.entryButton;
+    entryPage = entryPages.has(saved.entryPage) ? saved.entryPage : '';
+    ctaSource = entryButton;
+  }
+  function tagPartner(stage) {
+    const link = stage.querySelector('[data-bundle-next]');
+    if (!entryPage || !link) return;
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || url.pathname !== '/home-quote') return;
+    url.searchParams.set('calc_placement', entryPage);
+    link.href = url.pathname + url.search;
+  }
+  let ctaSource = LIVE ? (srcParam || 'direct') : 'auto_v2_test';
   let formStartSent = false;
   function fireFormStart() {       // same event the previous form sent on first input
     if (!LIVE || formStartSent) return;
     formStartSent = true;
-    if (typeof window.gtag === 'function') window.gtag('event', 'form_start', { form_type: 'auto_insurance', cta_source: quoteSource() });
+    if (typeof window.gtag === 'function') window.gtag('event', 'form_start', { form_type: 'auto_insurance', cta_source: quoteSource(), ...placementFields() });
   }
   const forceEmptyLogos = params.get('test_empty_logos') === '1';
 
@@ -361,7 +394,7 @@
       "car_cost_calc_results"
   ]);
   function quoteSource() {
-    if (LIVE && !srcParam && calculatorLabels.has(state.cta_source)) return state.cta_source;
+    if (LIVE && !entryButton && !params.has('src') && calculatorLabels.has(state.cta_source)) return state.cta_source;
     return ctaSource;
   }
   let uploadedFiles = [];
@@ -488,8 +521,9 @@
   }
 
   function saveSessionState() {
-    if (currentStepId === 'step_20') return;
-    const snap = { state, currentStepId, historyStack, step11Completed, updatedAt: Date.now() };
+    // Opening the resume choice must not overwrite the draft before the shopper chooses.
+    if (currentStepId === 'step_20' || (pendingResumeData && currentStepId === 'step_1')) return;
+    const snap = { entryButton, entryPage, state, currentStepId, historyStack, step11Completed, updatedAt: Date.now() };
     try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(snap)); } catch (_) {}
     if (!finalSubmitted || (submittingLive && state.retryKey)) {
       try { localStorage.setItem(SAVED_7DAY_KEY, JSON.stringify(snap)); } catch (_) {}
@@ -514,6 +548,7 @@
             currentStepId = parsed.currentStepId;
             historyStack = Array.isArray(parsed.historyStack) && parsed.historyStack.length ? parsed.historyStack : [currentStepId];
           }
+          if (currentStepId !== 'step_1') restoreEntry(parsed, parsed.updatedAt);
           step11Completed = !!parsed.step11Completed;
           return;
         }
@@ -537,7 +572,7 @@
 
   function trackEvent(eventName, detail) {
     const payload = Object.assign(LIVE ? {
-      cta_source: quoteSource(),
+      cta_source: quoteSource(), ...placementFields(),
       form_name: 'auto_quote',
       form_type: 'auto_insurance',
       step_id: currentStepId
@@ -797,7 +832,7 @@
         form_type: 'auto_insurance',
         confirmation_number: confNum,
         turnstile_token: turnstileToken || '',
-        cta_source: quoteSource(),
+        cta_source: quoteSource(), ...placementFields(),
         firstname: `${TEST_PREFIX} ${state.firstname}`.trim(),
         lastname: state.lastname,
         email: state.email,
@@ -902,7 +937,7 @@
       form_type: 'auto_insurance',
       confirmation_number: confNum,
       turnstile_token: turnstileToken || '',
-      cta_source: quoteSource(),
+      cta_source: quoteSource(), ...placementFields(),
       firstname: `${TEST_PREFIX} ${state.firstname}`.trim(),
       lastname: state.lastname,
       email: state.email,
@@ -1110,8 +1145,10 @@
     const fullName = `${state.firstname} ${state.lastname}`.trim();
     const summary = (submittingLive ? 'Check for a finished request before following up.\n' : '') + buildPartialLeadLines(stoppedAt).join('\n');
 
+    const detail = { step_id: currentStepId, trigger_reason: triggerReason, stopped_at: stoppedAt, vehicle_count: state.vehicles.length };
+    let request;
     try {
-      fetch('/api/homepage-submit', {
+      request = fetch('/api/homepage-submit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         keepalive: true,
@@ -1123,9 +1160,23 @@
           email: email.slice(0, 254),
           message: summary.slice(0, 4900)
         })
-      }).catch(() => {});
-    } catch (_) {}
-    trackEvent(LIVE ? 'partial_lead_saved' : 'auto_v2_test_partial', { trigger_reason: triggerReason, stopped_at: stoppedAt, vehicle_count: state.vehicles.length });
+      });
+    } catch (_) { return; }
+    if (!LIVE) { request.catch(() => {}); trackEvent('auto_v2_test_partial', detail); return; }
+    // A tab can close before a reply. An attempt alone never confirms an office alert.
+    const report = name => {
+      try {
+        if (typeof window.gtag === 'function') window.gtag('event', name, {
+          form_name: 'auto_quote', form_type: 'auto_insurance', ...detail, ...entryAnalytics()
+        });
+      } catch (_) { /* Never interfere with a request. */ }
+    };
+    report('partial_lead_attempt');
+    request.then(async response => {
+      const result = response.ok && await response.json();
+      report(result && result.ok === true && result.formType === 'contact'
+        ? 'partial_lead_saved' : 'partial_lead_unconfirmed');
+    }).catch(() => report('partial_lead_unconfirmed'));
   }
 
   document.addEventListener('visibilitychange', () => {
@@ -1219,7 +1270,7 @@
     try {
       const meta = { form_name: 'auto_quote', quote_path: state.usedDecShortcut ? 'upload' : 'standard', finish_stage: stage };
       if (!LIVE) meta.traffic_type = 'internal';
-      window.gtag('event', 'quote_finish', meta);
+      window.gtag('event', 'quote_finish', { ...meta, ...entryAnalytics() });
     } catch (_) { /* Diagnostics must never interrupt a request. */ }
   }
 
@@ -1265,11 +1316,11 @@
       clearSavedProgress();
       lastUploadNotes = fullPayload.additional_notes;
       if (LIVE) {
-        // Same two events, with the same details, that the previous form sent on a confirmed submission.
+        // Keep receipt identifiers out of analytics.
         if (typeof window.gtag === 'function') {
           try {
-            window.gtag('event', 'form_submit', { form_type: 'auto_insurance', confirmation_number: lastConfirmationNumber });
-            window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: 'auto', form_name: 'auto_quote', method: 'backend_acknowledged' });
+            window.gtag('event', 'form_submit', { form_type: 'auto_insurance', ...entryAnalytics() });
+            window.gtag('event', 'generate_lead', { lead_type: 'quote', service_line: 'auto', form_name: 'auto_quote', method: 'backend_acknowledged', ...entryAnalytics() });
           } catch (_) { /* Tracking cannot block uploads. */ }
         }
         try { sessionStorage.setItem('lastQuoteConfirmation', lastConfirmationNumber); } catch (_) {}
@@ -2524,12 +2575,12 @@
       const fixingContact = REVIEW2_ON && editingFromReview;   // opened from the review screen
       const contactHeading = fixingContact ? 'Check your contact details' : DEC15_ON
         ? (isDecContact ? 'Almost done. Where should we send your quote?' : 'You&rsquo;re halfway there. Where should we send your quotes?')
-        : (isDecContact ? 'Almost done. Who is this quote for?' : 'You&rsquo;re halfway there. Who is this quote for?');
+        : (isDecContact ? 'Almost done. Who is this quote for?' : 'Where should we send your quotes?');
       const contactNext = (isDecContact || fixingContact) ? '' : '<strong>Next: driver details and the coverage you&rsquo;d like.</strong> ';
       const contactBtn = fixingContact ? 'Save and go back' : isDecContact ? 'Continue &rarr;' : 'Next: driver details &rarr;';
       body = `
         <h1 class="v2-heading" tabindex="-1">${contactHeading}</h1>
-        <p class="v2-sub">${contactNext}Our North Carolina team uses your details to prepare your quote. We never sell your information.</p>
+        <p class="v2-sub">${contactNext}We use your details to prepare your quote and follow up. We never sell your information.</p>
         <div class="v2-col">
           <div class="v2-row-2">
             <div class="v2-field">
@@ -3019,11 +3070,11 @@
       const vinOpen = vinBoxesOpen || vinCount > 0;
       const manyCars = state.vehicles.length > 1;
       body = `
-        <h1 class="v2-heading">${isDecPath ? 'Ready to send your request?' : 'Have a photo or VIN handy?'}</h1>
-        <p class="v2-sub">${isDecPath ? 'You can add a note below before sending.' : 'You can skip this step and review your answers.'}</p>
+        <h1 class="v2-heading">${isDecPath ? 'Ready to send your request?' : 'No VIN handy? That&rsquo;s OK.'}</h1>
+        <p class="v2-sub">${isDecPath ? 'You can add a note below before sending.' : 'A VIN or registration photo is optional. You can review your answers now.'}</p>
         <div class="v2-col">
           ${!isDecPath ? `
-            <button type="button" id="v2-step18-skip-top" class="v2-s18-btn ${step18HasExtras() ? 'v2-btn-outline' : 'v2-btn-gold'}" style="margin:0 auto 16px">I don&rsquo;t have it handy. Skip this step</button>
+            <button type="button" id="v2-step18-skip-top" class="v2-s18-btn ${step18HasExtras() ? 'v2-btn-outline' : 'v2-btn-gold'}" style="margin:0 auto 16px">Review my answers &rarr;</button>
             <details class="v2-vin-fold" id="aq-photo" ${uploadedFiles.some(f => f._category === 'registration_or_id') ? 'open' : ''}>
               <summary class="v2-vin-toggle">Add a photo (optional)<span class="v2-vin-chev" aria-hidden="true">+</span></summary>
             <div class="v2-field">
@@ -3303,7 +3354,7 @@
         ${uploadWarnHtml}
         ${window.BLIBundle && finalSubmitted && lastConfirmationNumber
           ? window.BLIBundle.card()
-          : (LIVE ? '<a class="v2-btn-outline" href="/home-quote?src=auto_v2_done_bundle">Start a home quote</a><a class="v2-btn-outline" href="/renters-quote?src=auto_v2_done_bundle">Start a renters quote</a>' : '')}
+          : (LIVE ? '<a class="v2-btn-outline" data-bundle-next href="/home-quote?src=auto_v2_done_bundle">Start a home quote</a><a class="v2-btn-outline" href="/renters-quote?src=auto_v2_done_bundle">Start a renters quote</a>' : '')}
         ${THANKS2_ON ? `<div class="v2-next-box" style="max-width:620px;margin:0 auto 18px;padding:14px 16px;border:1.5px solid #d5dce6;border-radius:16px;background:#fff;text-align:left">
           <strong style="display:block;font-size:17px;font-weight:800;color:#05203d;margin-bottom:6px">What happens next</strong>
           <p style="margin:0 0 8px;font-size:15.5px;font-weight:700;color:#05203d">${(o => o === false ? 'Our office is closed right now. We will start on your quote the next business day.' : (o ? 'Our office is open now.' : 'Our office hours are Monday to Friday, 9 AM to 5 PM.'))(officeOpenNow())}</p>
@@ -3344,8 +3395,9 @@
     }
     bindStepEvents();
     if (window.BLIBundle && currentStepId === 'step_11') window.BLIBundle.fill(stage);
-    if (window.BLIBundle && currentStepId === 'step_20' && finalSubmitted && lastConfirmationNumber) {
-      window.BLIBundle.bind(stage, state);
+    if (currentStepId === 'step_20' && finalSubmitted && lastConfirmationNumber) {
+      tagPartner(stage);
+      if (window.BLIBundle) window.BLIBundle.bind(stage, state);
     }
     renderMobileBar();
     if (focusAlertIdNextRender) {
@@ -3369,6 +3421,7 @@
         pendingResumeData = null;
         state = Object.assign(defaultState(), saved.state);
         historyStack = Array.isArray(saved.historyStack) && saved.historyStack.length ? saved.historyStack : [saved.currentStepId];
+        restoreEntry(saved, saved.updatedAt);
         step11Completed = !!saved.step11Completed;
         enterStep(saved.currentStepId);
       });
@@ -3376,6 +3429,7 @@
     if (startOverBtn) {
       startOverBtn.addEventListener('click', () => {
         clearSavedProgress();
+        if (!params.has('src')) { entryPage = entryButton = ''; ctaSource = LIVE ? 'direct' : 'auto_v2_test'; }
         state = defaultState();
         render();
       });

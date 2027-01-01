@@ -783,6 +783,12 @@
             var u = new URL(a.getAttribute('href'), window.location.origin);
             if (validZip) u.searchParams.set('zip', zip);
             if (validSrc) u.searchParams.set('src', src);
+            var entry = params.getAll('calc_placement');
+            if (src === 'bundle_calc_mobile' && params.getAll('src').length === 1 &&
+                (u.pathname === '/auto-quote' || u.pathname === '/home-quote') &&
+                entry.length === 1 && ['homepage_comparison', 'auto_center_comparison', 'home_center_comparison', 'car_cost_comparison', 'renewal_dates_comparison', 'resources_comparison', 'guide_comparison'].includes(entry[0])) {
+              u.searchParams.set('calc_placement', entry[0]);
+            }
             a.href = u.pathname + u.search;
           });
         }

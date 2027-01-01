@@ -419,6 +419,15 @@ a:focus-visible{outline:3px solid #2784df;outline-offset:3px}
 </nav>
 <script>
 'use strict';
+// Only pass a known page label. No quote values or referrer information.
+const entryTags = new URLSearchParams(location.search).getAll('src');
+if (entryTags.length === 1 && ['homepage_comparison', 'auto_center_comparison', 'home_center_comparison', 'car_cost_comparison', 'renewal_dates_comparison', 'resources_comparison', 'guide_comparison'].includes(entryTags[0])) {
+  document.querySelectorAll('#early, #review, #only, a.cta-gold[data-source="bundle_calc_mobile"]').forEach(link => {
+    const url = new URL(link.href);
+    url.searchParams.set('calc_placement', entryTags[0]);
+    link.href = url.pathname + url.search;
+  });
+}
 const $ = id => document.getElementById(id);
 const plans = [['Current','What you pay now'],['Bundle','One company'],['Separate','Two companies']];
 const names = ['Current policies','Bundled quote','Separate quotes'];
