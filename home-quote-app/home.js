@@ -860,13 +860,17 @@
       }
 
       case 'done': return `
+        ${wantsSecondForm() && uploadFailed ? '<div class="v2-upload-warn" role="alert"><div class="v2-upload-warn-title">Your quote request was received, but your files did not upload.</div>Please text a photo to (336) 827-9065 or reply to your confirmation email with the file.</div>' : ''}
+        ${wantsSecondForm() ? nextAutoCard(false) : `
         <div class="v2-final-icon" aria-hidden="true">${icon('confirm')}</div>
         ${TY() ? TY().hero(s.firstname, `A licensed member of our team will contact you within one business day.`) : `<h1 class="v2-heading">A licensed member of our team will contact you within one business day.</h1>`}
+`}
+        ${wantsSecondForm() ? '<p class="v2-sub">A licensed member of our team will contact you within one business day.</p>' : ''}
         ${s.email ? `<p class="v2-final-confirm-email">A confirmation email is on its way to <strong>${esc(s.email)}</strong>.</p>` : ''}
         ${TY() ? TY().textComing(s.contact_method) : ''}
         <p class="v2-sub">Request reference: <strong>${esc(confirmation)}</strong>. Have a question right now? Call us or text us below.</p>
-        ${uploadFailed ? '<div class="v2-upload-warn" role="alert"><div class="v2-upload-warn-title">Your quote request was received, but your files did not upload.</div>Please text a photo to (336) 827-9065 or reply to your confirmation email with the file.</div>' : ''}
-        ${!LL ? (window.BLIBundle && submitted && confirmation
+        ${!wantsSecondForm() && uploadFailed ? '<div class="v2-upload-warn" role="alert"><div class="v2-upload-warn-title">Your quote request was received, but your files did not upload.</div>Please text a photo to (336) 827-9065 or reply to your confirmation email with the file.</div>' : ''}
+        ${!LL && !wantsSecondForm() ? (window.BLIBundle && submitted && confirmation
           ? window.BLIBundle.card(s.bundle_auto)
           : (LIVE && s.bundle_auto !== 'no' ? '<a class="v2-btn-outline" href="/auto-quote?src=home_v2_done_bundle">Start an auto quote</a>' : '')) : ''}
         ${TY() ? TY().next() : ''}
@@ -1183,6 +1187,108 @@
     stage.querySelectorAll('#hq-send, #v2-r3-send2').forEach(btn => { btn.textContent = 'Try Again'; });
   }
 
+  // Only confirmed, Home-first requests that explicitly asked for Auto.
+  function wantsSecondForm() {
+    return !LL && LIVE && location.pathname === '/home-quote' &&
+      state.bundle_auto === 'yes' && submitted && confirmation &&
+      window.BLIBundle && !window.BLIBundle.fromPartner;
+  }
+
+  function nextAutoCard(recovered, expired = false) {
+    const title = expired ? 'Still need an Auto quote?' : 'Home request received. Continue to Auto.';
+    const message = expired
+      ? 'If you already sent your Home request, you can go straight to Auto. No need to start Home again.'
+      : recovered
+        ? 'Home and Auto use separate forms. If you already sent your Auto request, you’re all set.'
+        : 'Your Auto request hasn’t been sent yet. Tell us about your drivers and vehicles on the next form.';
+    return `<section class="bn-flow" data-bundle-offer aria-labelledby="bn-heading">
+      ${expired ? '' : '<div class="bn-progress"><span><b aria-hidden="true">✓</b> Home</span><i aria-hidden="true"></i><span><b>2</b> Auto</span></div>'}
+      <h1 id="bn-heading" tabindex="-1">${title}</h1>
+      <div class="bn-panel">
+        <div class="bn-top"><div><div class="bn-step">${expired ? 'AUTO QUOTE' : 'STEP 2 OF 2'}</div>
+        <h2>${expired ? 'Go straight to Auto' : 'Drivers and vehicles'}</h2></div><svg aria-hidden="true" viewBox="0 0 208 102"><defs>
+ <linearGradient id="bna-blue" x2=".3" y2="1"><stop stop-color="#518bd0"/><stop offset=".46" stop-color="#245191"/><stop offset="1" stop-color="#0a2143"/></linearGradient>
+ <linearGradient id="bna-roof" x2=".15" y2="1"><stop stop-color="#446fa9"/><stop offset="1" stop-color="#112749"/></linearGradient>
+ <linearGradient id="bna-sun" x2=".25" y2="1"><stop stop-color="#fff6ad"/><stop offset=".35" stop-color="#ffdc59"/><stop offset=".8" stop-color="#ffb502"/><stop offset="1" stop-color="#e38304"/></linearGradient>
+ <linearGradient id="bna-white" x2=".35" y2="1"><stop stop-color="white"/><stop offset=".68" stop-color="#edf4ff"/><stop offset="1" stop-color="#b4cbe4"/></linearGradient>
+ <linearGradient id="bna-window" x2=".8" y2=".8"><stop stop-color="#091e38"/><stop offset=".5" stop-color="#2c5687"/><stop offset=".51" stop-color="#3c6998"/><stop offset="1" stop-color="#7db1dd"/></linearGradient>
+ <linearGradient id="bna-edge" x2="1" y2=".4"><stop stop-color="#c57700"/><stop offset=".24" stop-color="#fff0a2"/><stop offset=".49" stop-color="#ffb819"/><stop offset=".75" stop-color="#fff1a6"/><stop offset="1" stop-color="#c57700"/></linearGradient>
+ <radialGradient id="bna-tire"><stop stop-color="#6380a0"/><stop offset=".5" stop-color="#b6cfe4"/><stop offset=".55" stop-color="#152d50"/><stop offset=".85" stop-color="#0a1f39"/><stop offset="1" stop-color="#193355"/></radialGradient>
+</defs>
+ <ellipse cx="103" cy="86" rx="98" ry="11" opacity=".24" fill="#0a2041"/>
+ <path d="M10 74L18 47L103 34L193 54L196 76L130 87L31 84Z" fill="#091c38"/>
+ <g fill="url(#bna-tire)" stroke="#061b34" stroke-width="2">
+ <ellipse cx="53" cy="72" rx="15" ry="19"/><ellipse cx="177" cy="66" rx="14" ry="19"/>
+ <ellipse cx="91" cy="76" rx="16" ry="21"/><ellipse cx="171" cy="69" rx="15" ry="20"/></g>
+ <g fill="#13284a" stroke="#7190b1" stroke-width="2"><ellipse cx="91" cy="76" rx="6" ry="10"/><ellipse cx="171" cy="69" rx="6" ry="10"/></g>
+ <path d="M4 71L7 55Q9 45 19 42L51 34L74 11Q80 6 94 5L135 4Q148 4 155 10L178 32L192 36Q201 39 201 56V72L189 75Q187 46 170 48Q153 48 152 77L111 82Q110 52 91 53Q72 54 72 86L15 82Q3 81 4 71Z" fill="url(#bna-sun)" stroke="#be7104" stroke-width="1.6"/>
+ <path d="M6 57L12 47L55 36L113 39L80 51L64 61Z" fill="#ffe999"/>
+ <path d="M56 34L78 12Q81 10 87 10L126 10L106 36Z" fill="url(#bna-window)" stroke="#183764" stroke-width="3"/>
+ <path d="M115 36L135 10Q143 9 150 14L169 31Z" fill="url(#bna-window)" stroke="#1b3550" stroke-width="3"/>
+ <path d="M141 10L144 34" stroke="#122c4b" stroke-width="5"/>
+ <path d="M113 44L183 36M119 74L148 71" stroke="#fff5b4" stroke-width="2"/>
+ <path d="M120 47V69L145 67L144 41M119 72L150 69" fill="none" stroke="#d4850e" stroke-width="1.5"/>
+ <path d="M131 47L138 46M152 45L158 44" stroke="#253e5c" stroke-width="3" stroke-linecap="round"/>
+ <rect x="106" y="29" width="16" height="9" rx="4" fill="url(#bna-blue)"/>
+ <path d="M5 63L66 67L70 80L6 77Z" fill="#183253"/><path d="M19 63L47 65L44 77L22 76Z" fill="#081b36"/>
+ <path d="M9 57L22 59L19 66L7 64ZM47 61L69 57L64 66L50 68Z" fill="#f8fcff" stroke="#5c7899" stroke-width="2"/>
+ <path d="M8 78L66 82M14 48L64 52" stroke="#fff4be" stroke-width="2"/>
+ <path d="M190 40L199 44L200 53L193 52Z" fill="#c45026"/>
+ </svg></div>
+        <p class="bn-message">${message}</p>
+        ${recovered ? '<p class="bn-reload">For privacy, enter your contact details on the Auto form. They won’t carry over from this screen.</p>' : `<label class="bn-opt">
+          <input type="checkbox" data-reuse-contact autocomplete="off">
+          <span>Use my name, phone and email on the Auto form.<small>Optional · Leave unchecked to enter them yourself.</small></span>
+        </label>`}
+        <a class="bn-action" data-bundle-next data-source="home_quote_done_auto" href="/auto-quote?src=home_quote_done">Continue to my Auto quote <span aria-hidden="true">→</span></a>
+        <p class="bn-fine">Requesting a quote does not start, change or cancel coverage.</p>
+      </div>
+    </section>`;
+  }
+
+  // Same history entry only. No identifiers, contact details or prices.
+  function keepAutoStep() {
+    if (!wantsSecondForm()) return;
+    try {
+      window.history.replaceState({ ...window.history.state,
+        bliAutoNext: { at: Date.now(), uploadFailed: !!uploadFailed }
+      }, '');
+    } catch (_) { /* The on-screen offer still works without history access. */ }
+  }
+
+  function clearAutoStep() {
+    try {
+      const saved = window.history.state;
+      if (!saved || !Object.hasOwn(saved, 'bliAutoNext')) return;
+      const remaining = { ...saved };
+      delete remaining.bliAutoNext;
+      window.history.replaceState(remaining, '');
+    } catch (_) { /* No added storage or alternate persistence. */ }
+  }
+
+  function recoverAutoStep() {
+    if (!LIVE || LL || location.pathname !== '/home-quote' || window.BLIBundle?.fromPartner) return false;
+    try {
+      const marker = window.history.state?.bliAutoNext;
+      if (!marker || !Number.isSafeInteger(marker.at) || typeof marker.uploadFailed !== 'boolean') return false;
+      const age = Date.now() - marker.at;
+      if (age < 0 || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return false;
+      if (sessionStorage.getItem(STORAGE_KEY)) return false;
+      const stage = document.getElementById('stage');
+      const issue = marker.uploadFailed ? '<div class="v2-upload-warn" role="alert">Your Home files did not upload. Please reply to your confirmation email with the files or call us at 336-835-1993.</div>' : '';
+      stage.innerHTML = issue + nextAutoCard(true, age > 30 * 60 * 1000) +
+        '<p class="bn-restart"><a href="/home-quote">Start a new Home request</a> · <a href="tel:3368351993">Call us</a></p>';
+      stage.querySelector('.bn-restart a').addEventListener('click', event => {
+        if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && !event.defaultPrevented) clearAutoStep();
+      });
+      document.querySelectorAll('.v2-about, #v2-mobile-bar').forEach(el => { el.hidden = true; });
+      stepId = 'done';
+      const focus = stage.querySelector('.v2-upload-warn, #bn-heading');
+      if (focus) { focus.tabIndex = -1; focus.focus(); }
+      return true;
+    } catch (_) { return false; }
+  }
+
   function render(animate) {
     const stage = document.getElementById('stage');
     const seq = sequence(), i = Math.max(0, seq.indexOf(stepId));
@@ -1203,6 +1309,7 @@
     if (!LL && window.BLIBundle && stepId === 'contact') window.BLIBundle.fill(stage);
     if (!LL && window.BLIBundle && stepId === 'done' && submitted && confirmation) {
       window.BLIBundle.bind(stage, state);
+      keepAutoStep();
     }
     if (window.BLILastStep) BLILastStep.frame(stepId === 'review', 'hq-send');
     if (!LL && stepId === 'review') showQuoteHelp(stage, sendError, sending);
@@ -1369,6 +1476,11 @@
     else if (awayTimer) { clearTimeout(awayTimer); awayTimer = null; }
   });
   window.addEventListener('pagehide', sendPartial);
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted || !wantsSecondForm()) return;
+    const offer = document.querySelector('#stage .bn-flow');
+    if (offer) offer.outerHTML = nextAutoCard(true);
+  });
 
   // Insurer logos come from the auto form's list so both forms stay in step.
   if (location.protocol !== 'file:') {
@@ -1381,6 +1493,8 @@
     }).catch(() => {});
   }
 
+  if (recoverAutoStep()) return;
+  if (LIVE && !LL) clearAutoStep();
   restore();
   if (decFilesLost() && sequence().includes('handy')) { stepId = 'handy'; history = [FIRST, 'handy']; }
   if (!sequence().includes(stepId)) { stepId = FIRST; history = [FIRST]; }
